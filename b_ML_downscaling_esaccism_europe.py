@@ -78,8 +78,7 @@ def extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr
 
             if spatial_res == "medium_res":
                 tmp_sm_target = sm_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
-                tmp_sm_coarse_predictor = sm_coarse_xr["__xarray_dataarray_variable__"].sel(lon=tmp_cell[0], lat=tmp_cell[1],
-                                               time=training_period)
+                tmp_sm_coarse_predictor = sm_coarse_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)
             else:
                 tmp_sm_target = sm_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)
                 tmp_sm_coarse_predictor = sm_coarse_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)

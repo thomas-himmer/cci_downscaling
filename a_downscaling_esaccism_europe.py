@@ -168,16 +168,20 @@ def downscale_C2M():
     cci025_xr = cci025_xr.loc[dict(time=slice(tmin, tmax))]
     cci125_xr = cci125_xr.loc[dict(time=slice(tmin, tmax))]
 
-    # resample predictors to CCI SM spatial resolution, and upscale CCI SM of a 5x factor
-    ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr, lc_resampled_xr = c_preprocess.upscaling_predictors(
-        ndvi_xr, dem_xr, soil_xr, lc_xr, cci025_xr)  # now all predictors have a resolution of 0.25°
+    train = False
 
-    # train the RF model, and save it for future use
-    b_ML_downscaling_esaccism_europe.extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr,
-                                                           lc_resampled_xr,
-                                                           cci025_xr, cci125_xr, spatial_resolution, outpath)
+    if train:
 
-    b_ML_downscaling_esaccism_europe.train_downscaling_models(spatial_resolution, outpath)
+        # resample predictors to CCI SM spatial resolution, and upscale CCI SM of a 5x factor
+        ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr, lc_resampled_xr = c_preprocess.upscaling_predictors(
+            ndvi_xr, dem_xr, soil_xr, lc_xr, cci025_xr)  # now all predictors have a resolution of 0.25°
+
+        # train the RF model, and save it for future use
+        b_ML_downscaling_esaccism_europe.extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr,
+                                                               lc_resampled_xr,
+                                                               cci025_xr, cci125_xr, spatial_resolution, outpath)
+
+        b_ML_downscaling_esaccism_europe.train_downscaling_models(spatial_resolution, outpath)
 
     # ---------------------------------------------------------------------------------------------------------------- #
     # 1.2) deploying the model (to be run independently from 1.1) ----------------------------------------------------

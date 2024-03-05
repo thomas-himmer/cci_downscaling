@@ -151,12 +151,14 @@ def read_soil_properties(soilgrids_path, spatial_res):
     sand = xr.open_dataset(Path(f'{soilgrids_path}/sand/sand_{spatial_res}.nc'))['Band1']
     oc = xr.open_dataset(Path(f'{soilgrids_path}/soc/soc_{spatial_res}.nc'))['Band1']
 
+    """
     clay = xr.where(clay>0, clay, np.nan)
     clay = xr.where(clay<100, clay, np.nan)
     sand = xr.where(sand>0, sand, np.nan)
     sand = xr.where(sand<100, sand, np.nan)
     oc = xr.where(oc>0, oc, np.nan)
     oc = xr.where(oc<300, oc, np.nan)
+    """
 
     soil = xr.merge([clay.rename("clay"), sand.rename("sand"), oc.rename("oc")])
     soil = soil.assign_coords({"lat": np.round(soil.lat+0.005,3).values,
