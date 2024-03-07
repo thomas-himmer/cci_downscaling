@@ -630,7 +630,6 @@ def example_usecase():
     for lc_value, lc_meaning in zip(rc.attrs['lc_value'], rc.attrs['lc_meaning']):
         lc_mask = rc.where(rc.lc_2019 == lc_value)
         lc_da = lc_mask.lc_2019
-        lc_da.attrs = {'class_val': lc_value}
         class_dict[lc_meaning] = lc_da
 
     rc_classes = rc.assign(class_dict).drop_vars(['lc_2019'])

@@ -134,6 +134,7 @@ def downscale_C2M():
     spatial_resolution = "medium_res"
 
     cci025_xr = xr.open_dataset(os.path.join(datapath, "ESA_CCI_SM_GAPFILLED", "esa_cci_sm_gapfilled.nc"))
+    cci125_xr = xr.open_dataset(os.path.join(datapath, "ESA_CCI_SM_GAPFILLED", "esa_cci_sm_gapfilled_coarse.nc"))
 
     lc_xr = c_reader.read_lc(Path(f'{datapath}/CLC/europe'), spatial_resolution)
     soil_xr = c_reader.read_soil_properties(os.path.join(datapath, "SOIL"), spatial_resolution)
@@ -142,21 +143,22 @@ def downscale_C2M():
     filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=c_reader.add_time_dim, concat_dim="time", combine="nested")
 
-    # ----- crop to test region -----
-    bbox = {
-        'min_lon': 10,
-        'max_lon': 15,
-        'min_lat': 45,
-        'max_lat': 50
-    }
-    cci025_xr = c_preprocess.spatial_masking_to_bbox(cci025_xr, bbox)
-    lc_xr = c_preprocess.spatial_masking_to_bbox(lc_xr, bbox)
-    soil_xr = c_preprocess.spatial_masking_to_bbox(soil_xr, bbox)
-    dem_xr = c_preprocess.spatial_masking_to_bbox(dem_xr, bbox)
-    ndvi_xr = c_preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
-    # -------------------------------
-
-    cci125_xr = c_preprocess.coarsen_cci(cci025_xr)
+    crop = True
+    if crop:
+        # ----- crop to test region -----
+        bbox = {
+            'min_lon': 10,
+            'max_lon': 15,
+            'min_lat': 45,
+            'max_lat': 50
+        }
+        cci025_xr = c_preprocess.spatial_masking_to_bbox(cci025_xr, bbox)
+        cci125_xr = c_preprocess.spatial_masking_to_bbox(cci125_xr, bbox)
+        lc_xr = c_preprocess.spatial_masking_to_bbox(lc_xr, bbox)
+        soil_xr = c_preprocess.spatial_masking_to_bbox(soil_xr, bbox)
+        dem_xr = c_preprocess.spatial_masking_to_bbox(dem_xr, bbox)
+        ndvi_xr = c_preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
+        # -------------------------------
 
     ndvi_xr = c_preprocess.upscale(ndvi_xr, dem_xr)
     ndvi_xr = c_preprocess.get_daily_observations(ndvi_xr["ndvi"])
