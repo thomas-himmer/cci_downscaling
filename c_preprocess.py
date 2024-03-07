@@ -87,7 +87,7 @@ def get_daily_observations(dataset_xr):
         coords={"time": dataset_xr.time.values,
                 "lat": dataset_xr.lat.values,
                 "lon": dataset_xr.lon.values}
-    )
+    ).sortby('time')
 
     dataset_xr = dataset_xr.interpolate_na(dim="time")
 
