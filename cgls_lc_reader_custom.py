@@ -383,9 +383,9 @@ class CglsLcImg(xr.Dataset):
         return grid
 
     def spatial_resample_majority(self, var='lc_2019', n=100):
-        """ 
+        """
         Create new instance with reduced resolution (majority filter)
-        
+
         Parameters
         ----------
         var: str
@@ -446,9 +446,13 @@ class CglsLcImg(xr.Dataset):
             data_blocks = np.apply_along_axis(coverage, axis=1, arr=s).reshape(shape2d)
             data_vars[v] = (["lat", "lon"], data_blocks)
 
-        return CglsLcImg(xr.Dataset(data_vars=data_vars,
-                                    coords=dict(lon=resampled_lons, lat=resampled_lats, spatial_ref=self['spatial_ref'])),
-                         attrs=self.attrs)
+        return CglsLcImg(
+            xr.Dataset(
+                data_vars=data_vars,
+                coords=dict(lon=resampled_lons, lat=resampled_lats, spatial_ref=self['spatial_ref'])
+            ),
+            attrs=self.attrs
+        )
 
     def reclassify(self, lut, var='lc_2019', new_val=None) -> 'CglsLcImg':
         """
