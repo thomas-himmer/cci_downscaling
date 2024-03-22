@@ -11,6 +11,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from pathlib import Path
+from h_utils import get_time, print_time
 
 predictors = ["ndvi", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 target = ["sm"]
@@ -167,7 +168,11 @@ def train_downscaling_models(spatial_res, outpath):
     # -------------------------- random forest --------------------------
     # 1) hyperparameter tuning
     hp_opt_rf = BayesSearchCV(RandomForestRegressor(n_jobs=12), param_grid_rf, n_iter=30, scoring="r2", cv=3, n_jobs=3)
+
+    t_opt = get_time()
     hp_opt_rf.fit(X, Y_r)
+    print_time(t_opt, 'BayesSearchCV.fit', outpath)
+
 
     output_dir = Path(f'{outpath}/downscaling_models/{spatial_res}')
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -185,7 +190,11 @@ def train_downscaling_models(spatial_res, outpath):
 
     # ------------------------------------------------------------------------------------------------------------------
     # train the RF model using all available data, and save them for later use
+
+    t_train = get_time()
     rf_regr.fit(X, Y)
+    print_time(t_train, 'RandomForestRegressor.fit', outpath)
+
     joblib.dump(rf_regr, os.path.join(outpath, "downscaling_models", spatial_res, "RFregressor.sav"))
 
     rf_regr = joblib.load(os.path.join(outpath, "downscaling_models", spatial_res, "RFregressor.sav"))

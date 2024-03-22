@@ -203,11 +203,15 @@ def downscale_C2M():
     cci_resampled_xr = c_preprocess.resample_to_higher_res(dem_xr, cci025_xr, "soil_moisture", spatial_resolution)
     cci_resampled_xr = cci_resampled_xr["sm"]
 
+    t_downscale = get_time()
+
     # parallel processing - downscaling to 0.05°
     all_timestamps = range(len(cci_resampled_xr.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
         (delayed(downscale_sm)(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, cci_resampled_xr,
                                cci025_xr["sm"].isel(time=t), t, "medium_res") for t in all_timestamps)
+
+    print_time(t_downscale, 'downscale_sm', outpath)
 
 
 def downscale_M2H():
@@ -308,4 +312,6 @@ def downscale_M2H():
 
 
 if __name__ == "__main__":
+    t_program = get_time()
     downscale_C2M()
+    print_time(t_program, 'downscale_C2M', outpath)
