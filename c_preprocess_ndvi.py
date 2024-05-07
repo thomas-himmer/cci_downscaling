@@ -1,59 +1,41 @@
 import os
 import xarray as xr
 import numpy as np
+import c_preprocess
 
 
-def spatial_masking(to_mask, reference):
-    mask_lon = (to_mask.lon >= reference.lon.min()) & (to_mask.lon <= reference.lon.max())
-    mask_lat = (to_mask.lat >= reference.lat.min()) & (to_mask.lat <= reference.lat.max())
-    cropped = to_mask.where(mask_lon & mask_lat, drop=True)
-    return cropped
+def interpolate_ndvi(ndvi_xr, outpath):
+    # 1.1 interpolate nans over time dimension (with extrapolation)
+    nodata = ndvi_xr["ndvi"].rio.nodata
+    ndvi_xr_i = ndvi_xr.interpolate_na(dim="time", keep_attrs=True)
 
+    # 1.2 remove values which were extrapolated to values < -0.08 or >0.92
+    # (Cop. & EUMETSAT NDVI: only values inside this interval are measured)
+    # source: EUMETSAT: https://nextcloud.lsasvcs.ipma.pt/s/qqwZSwGC6mAHxZA?path=%2FPUM
+    # sources: Copernicus: https://land.copernicus.eu/global/sites/cgls.vito.be/files/products/CGLOPS1_PUM_NDVI300m-V2_I1.20.pdf ,
+    #                      https://land.copernicus.eu/global/sites/cgls.vito.be/files/products/GIOGL1_PUM_NDVI300m-V1_I1.11.pdf
+    ndvi_xr_mask = (ndvi_xr_i["ndvi"].values > 0.919) | (ndvi_xr_i["ndvi"].values < -0.079)
+    ndvi_xr_if = xr.where(ndvi_xr_mask == 1, np.nan, ndvi_xr_i)
 
-def upscale(to_upscale, ref):
-    new_lon = ref.lon.values
-    new_lat = ref.lat.values
-    upscaled = to_upscale.interp(lat=new_lat, lon=new_lon)
-    return upscaled
+    # 1.3 spatial interpolation for the remaining gaps
+    ndvi_xr_ndvi = ndvi_xr_if["ndvi"].rio.write_nodata(nodata)
 
+    ndvi_xr_if = xr.Dataset({"ndvi": xr.DataArray(
+        data=ndvi_xr_ndvi,
+        dims=["time", "lat", "lon"],
+        coords={"time": ndvi_xr_if.time.values,
+                "lat": ndvi_xr_if.lat.values,
+                "lon": ndvi_xr_if.lon.values})})
 
-def resample_cci_to_eumetsat(eumetsat_dc, ccism_cropped):
-    new_lon = eumetsat_dc.lon.values
-    new_lat = eumetsat_dc.lat.values
-    cci_resampled = ccism_cropped.interp(lat=new_lat, lon=new_lon, method="nearest")
-    return cci_resampled
+    ndvi_xr_if = ndvi_xr_if.rio.write_crs("epsg:4326", inplace=True)
+    ndvi_xr_if = ndvi_xr_if.rio.set_spatial_dims(x_dim="lon", y_dim="lat", inplace=True)
 
-
-def upscale_cop_to_eumetsat_1km(cop_path, eumetsat_path, outpath):
-    eumetsat_dc = xr.open_dataset(eumetsat_path)
-
-    count = 1
-    for ncfile in os.listdir(cop_path):
-        cop_300m = xr.open_dataset(os.path.join(cop_path, ncfile))
-
-        # extract ndvi, lat , lon
-        cop_300m = cop_300m.rename({"__xarray_dataarray_variable__": "ndvi"})
-        cop_300m = cop_300m["ndvi"].sel(band=1).transpose("y", "x")
-
-        # create new ndvi dataset
-        cop_300m_new = xr.Dataset({"ndvi": xr.DataArray(
-            data=cop_300m.data,
-            dims=["lat", "lon"],
-            coords={"lat": cop_300m.y.values,
-                    "lon": cop_300m.x.values})})
-
-        new_lon = eumetsat_dc.lon.values
-        new_lat = eumetsat_dc.lat.values
-
-        cop_1km = cop_300m_new.interp(lat=new_lat, lon=new_lon, method="nearest")
-        cop_1km.to_netcdf(os.path.join(outpath, ncfile.replace('NDVI300', 'NDVI1000')))
-
-        print(str(count))
-        count += 1
+    ndvi_xr_ifi = ndvi_xr_if.rio.interpolate_na(method="linear")
+    ndvi_xr_ifi.to_netcdf(outpath)
 
 
 def upscale_cop_to_1km(cop_path, outpath):
-    new_lat = np.arange(35, 90, 0.01)
+    new_lat = np.arange(35, 72, 0.01)
     new_lon = np.arange(-11, 40, 0.01)
 
     count = 1
@@ -71,25 +53,48 @@ def upscale_cop_to_1km(cop_path, outpath):
             coords={"lat": cop_300m.y.values,
                     "lon": cop_300m.x.values})})
 
-        cop_1km = cop_300m_new.interp(lat=new_lat, lon=new_lon, method="nearest")
+        cop_1km = cop_300m_new.coarsen(lon=3, lat=3, boundary='pad').mean()
+        cop_1km = cop_1km.interp(lat=new_lat, lon=new_lon, method="nearest")
         cop_1km.to_netcdf(os.path.join(outpath, ncfile.replace('NDVI300', 'NDVI1000')))
 
         print(str(count))
         count += 1
 
 
-def main():
-    cop_path = '../datasets/NDVI_Copernicus_300m/ndvi_v1_v2_NetCDF/europe'
+def crop_ndvi(cop_path, outpath):
+    count = 1
+    for ncfile in os.listdir(cop_path):
+        cop_300m = xr.open_dataset(os.path.join(cop_path, ncfile))
 
-    """
-    eumetsat_path = '../datasets/EUMETSAT_DC/ndvi.nc'
-    outpath = '../datasets/NDVI_Copernicus_1km'
-    upscale_cop_to_eumetsat_1km(cop_path, eumetsat_path, outpath)
-    """
+        bbox = {
+            'min_lon': 4,
+            'max_lon': 22,
+            'min_lat': 55,
+            'max_lat': 72
+        }
+        ndvi_xr = c_preprocess.spatial_masking_to_bbox(cop_300m, bbox)
 
-    outpath = '../datasets/NDVI_Copernicus_1km'
-    upscale_cop_to_1km(cop_path, outpath)
+        ndvi_xr.to_netcdf(os.path.join(outpath, ncfile))
+
+        print(str(count))
+        count += 1
+
+
+def preprocess_cop():
+    in_path = '../datasets/NDVI/NEW/NDVI_Copernicus_1km_skand_test.nc'
+    out_path = '../datasets/NDVI/NEW/NDVI_Copernicus_1km_skand_test_ts_interp_noext.nc'
+
+    # upscale_cop_to_1km(cop300m_path, cop1km_path)
+
+    # crop_ndvi(in_path, out_path)
+
+    # filenames_cop = glob.glob(f'{in_path}/*.nc')
+    # ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=c_reader.add_time_dim, concat_dim="time", combine="nested")
+    # ndvi_xr.to_netcdf(out_path)
+
+    ndvi_xr = xr.open_dataset(in_path)
+    interpolate_ndvi(ndvi_xr, out_path)
 
 
 if __name__ == '__main__':
-    main()
+    preprocess_cop()
