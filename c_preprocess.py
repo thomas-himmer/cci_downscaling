@@ -41,10 +41,10 @@ def upscaling_predictors(xr1, xr2, xr3, xr4, xr_ref):
     return xr1, xr2, xr3, xr4
 
 
-def upscale(to_upscale, ref):
+def upscale(to_upscale, ref, kwargs=None):
     new_lon = ref.lon.values
     new_lat = ref.lat.values
-    upscaled = to_upscale.interp(lat=new_lat, lon=new_lon)
+    upscaled = to_upscale.interp(lat=new_lat, lon=new_lon, kwargs=kwargs)
     return upscaled
 
 
