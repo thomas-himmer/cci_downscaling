@@ -1,7 +1,7 @@
 import os
 import xarray as xr
 import numpy as np
-import c_preprocess
+from cci_downscaling.preprocess import preprocess
 
 
 def interpolate_ndvi(ndvi_xr, outpath):
@@ -72,7 +72,7 @@ def crop_ndvi(cop_path, outpath):
             'min_lat': 55,
             'max_lat': 72
         }
-        ndvi_xr = c_preprocess.spatial_masking_to_bbox(cop_300m, bbox)
+        ndvi_xr = preprocess.spatial_masking_to_bbox(cop_300m, bbox)
 
         ndvi_xr.to_netcdf(os.path.join(outpath, ncfile))
 
@@ -89,7 +89,7 @@ def preprocess_cop():
     # crop_ndvi(in_path, out_path)
 
     # filenames_cop = glob.glob(f'{in_path}/*.nc')
-    # ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=c_reader.add_time_dim, concat_dim="time", combine="nested")
+    # ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
     # ndvi_xr.to_netcdf(out_path)
 
     ndvi_xr = xr.open_dataset(in_path)

@@ -5,7 +5,7 @@ import os
 import numpy as np
 import glob
 import rsroot
-import c_preprocess
+from cci_downscaling.preprocess import preprocess
 from pathlib import Path
 
 
@@ -250,7 +250,7 @@ def preprocess_clc_1():
                                            "PROBAV_LC100_global_v3.0.1_2017-conso_Discrete-Classification-map_EPSG-4326.tif"))
     clc_xr = clc_xr.rename({'x': 'lon', 'y': 'lat'})
 
-    clc_xr_cropped = c_preprocess.spatial_masking(clc_xr, ndvi)
+    clc_xr_cropped = preprocess.spatial_masking(clc_xr, ndvi)
     clc_xr_cropped.to_netcdf(os.path.join(rsroot.x, "staff", "lz", "waterline", "downscaling", "datasets", "CLC", "LC_cropped.nc"))
 
     return None
@@ -272,9 +272,9 @@ def preprocess_soil_properties_1():
     sand_xr = sand_xr.rename({'x': 'lon', 'y': 'lat'})
     oc_xr = oc_xr.rename({'x': 'lon', 'y': 'lat'})
 
-    clay_xr_cropped = c_preprocess.spatial_masking(clay_xr, ndvi)
-    sand_xr_cropped = c_preprocess.spatial_masking(sand_xr, ndvi)
-    oc_xr_cropped = c_preprocess.spatial_masking(oc_xr, ndvi)
+    clay_xr_cropped = preprocess.spatial_masking(clay_xr, ndvi)
+    sand_xr_cropped = preprocess.spatial_masking(sand_xr, ndvi)
+    oc_xr_cropped = preprocess.spatial_masking(oc_xr, ndvi)
 
     clay_xr_cropped.to_netcdf(os.path.join(rsroot.x, "staff", "lz", "waterline", "downscaling", "datasets", "SOIL", "clay.nc"))
     sand_xr_cropped.to_netcdf(os.path.join(rsroot.x, "staff", "lz", "waterline", "downscaling", "datasets", "SOIL", "sand.nc"))
@@ -294,7 +294,7 @@ def preprocess_dem_1():
     dem_xr = xr.open_rasterio(os.path.join(srtm_path, "SRTM_CSI_CGIAR_voidfilled_global_mosaic_integer.tif"))
     dem_xr = dem_xr.rename({'x': 'lon', 'y': 'lat'})
 
-    dem_xr_cropped = c_preprocess.spatial_masking(dem_xr, ndvi)
+    dem_xr_cropped = preprocess.spatial_masking(dem_xr, ndvi)
     dem_xr_cropped.to_netcdf(os.path.join(rsroot.x, "staff", "lz", "waterline", "downscaling", "datasets", "DEM", "dem.nc"))
     return None
 

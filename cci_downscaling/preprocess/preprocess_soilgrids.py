@@ -1,10 +1,10 @@
 import os
 from pathlib import Path
 import xarray as xr
-import c_preprocess
+from cci_downscaling.preprocess import preprocess
 import rioxarray
 
-data_path = os.path.join("..", "datasets")
+data_path = os.path.join("../..", "datasets")
 
 
 def fill_missing_values(spatial_res):
@@ -29,9 +29,9 @@ def preprocess_soil_properties_1():
     sand_xr = sand_xr.rename({'x': 'lon', 'y': 'lat'})
     oc_xr = oc_xr.rename({'x': 'lon', 'y': 'lat'})
 
-    clay_xr_cropped = c_preprocess.spatial_masking(clay_xr, dem)
-    sand_xr_cropped = c_preprocess.spatial_masking(sand_xr, dem)
-    oc_xr_cropped = c_preprocess.spatial_masking(oc_xr, dem)
+    clay_xr_cropped = preprocess.spatial_masking(clay_xr, dem)
+    sand_xr_cropped = preprocess.spatial_masking(sand_xr, dem)
+    oc_xr_cropped = preprocess.spatial_masking(oc_xr, dem)
 
     clay_xr_cropped.to_netcdf(soilgrids_path / 'clay_cropped.nc')
     sand_xr_cropped.to_netcdf(soilgrids_path / 'sand_cropped.nc')

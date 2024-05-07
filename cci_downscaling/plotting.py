@@ -7,7 +7,7 @@ import cartopy.crs as ccrs
 import pandas as pd
 import xarray as xr
 from pathlib import Path
-import c_preprocess
+from cci_downscaling.preprocess import preprocess
 
 
 def plot(data_xr, output_dir, filename, sup_title, title=None):
@@ -98,7 +98,7 @@ def plot_esa_cci_sm_mean():
         'min_lat': 35,
         'max_lat': 72
     }
-    data = c_preprocess.spatial_masking_to_bbox(data, bbox)
+    data = preprocess.spatial_masking_to_bbox(data, bbox)
     data = data.sel(time=data.time.dt.year >= 2014)
 
     data = data.sortby('time').resample(time='Y').mean('time').mean(dim='time')
