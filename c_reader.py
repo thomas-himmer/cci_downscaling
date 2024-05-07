@@ -147,9 +147,9 @@ def read_lc(clc_path, spatial_res):
 
 def read_soil_properties(soilgrids_path, spatial_res):
 
-    clay = xr.open_dataset(Path(f'{soilgrids_path}/clay/clay_{spatial_res}.nc'))['Band1']
-    sand = xr.open_dataset(Path(f'{soilgrids_path}/sand/sand_{spatial_res}.nc'))['Band1']
-    oc = xr.open_dataset(Path(f'{soilgrids_path}/soc/soc_{spatial_res}.nc'))['Band1']
+    clay = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/clay_{spatial_res}.nc'))['Band1']
+    sand = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/sand_{spatial_res}.nc'))['Band1']
+    oc = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/soc_{spatial_res}.nc'))['Band1']
 
     """
     clay = xr.where(clay>0, clay, np.nan)
@@ -166,9 +166,9 @@ def read_soil_properties(soilgrids_path, spatial_res):
     return soil
 
 
-def read_dem(srtm_path, spatial_res):
+def read_dem(dem_path, spatial_res):
 
-    dem = xr.open_dataset(Path(f'{srtm_path}/dem_{spatial_res}.nc'))['Band1']
+    dem = xr.open_dataset(Path(f'{dem_path}/dem_{spatial_res}.nc'))['Band1']
     dem = dem.rename("dem")
     dem = dem.assign_coords({"lat": np.round(dem.lat + 0.005, 3).values,
                                "lon": np.round(dem.lon + 0.005, 3).values})
