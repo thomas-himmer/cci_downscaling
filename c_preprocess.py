@@ -1,16 +1,13 @@
-import pandas as pd
-import numpy as np
-import rsroot
-import os
-import glob
-import xarray as xr
-import rioxarray
 import datetime
-import c_reader
+import os
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import rsroot
+import xarray as xr
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import MinMaxScaler
-from ismn.interface import ISMN_Interface
-import matplotlib.pyplot as plt
 
 
 def spatial_masking(to_mask, reference):
