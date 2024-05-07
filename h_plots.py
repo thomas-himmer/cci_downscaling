@@ -1,48 +1,163 @@
 import glob
 import matplotlib.pyplot as plt
+import matplotlib as mpl
+from matplotlib import ticker
 import seaborn as sns
 import cartopy.crs as ccrs
+import pandas as pd
 import xarray as xr
 from pathlib import Path
+import c_preprocess
 
 
-def plot_xr(data_dir, output_dir, col_name, file_name=None, time_index=-1):
+def plot(data_xr, output_dir, filename, sup_title, title=None):
+    fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
+
+    cbar_kwargs = {'label': '', 'orientation': 'horizontal', 'shrink': 0.65, 'aspect': 30, 'pad': 0.12}
+    cmap = mpl.colormaps.get_cmap('viridis_r')  # cmap.set_bad(color='black')
+
+    data_xr.plot(ax=ax, transform=ccrs.PlateCarree(), cbar_kwargs=cbar_kwargs, cmap=cmap)
+
+    cbar = ax.collections[-1].colorbar
+    cbar.ax.tick_params(labelsize=8)
+    cbar.ax.set_title('Soil Moisture [$m^3m^{-3}$]', fontsize=9)
+    #cbar.locator = ticker.FixedLocator([0.22, 0.26, 0.30, 0.34, 0.38])
+    cbar.locator = ticker.MaxNLocator(nbins=5)
+    cbar.update_ticks()
+
+    gls = ax.gridlines(draw_labels=True, color="grey", linewidth=0.5, alpha=0.5, linestyle='--')  # lat/lon labels
+    gls.top_labels = False
+    gls.right_labels = False
+    #gls.ylocator = ticker.FixedLocator([44, 45, 46])
+    #gls.xlocator = ticker.FixedLocator([7, 8, 9, 10, 11])
+    gls.ylabels_bottom = True
+    gls.xlabel_style = {'size': 8}
+    gls.ylabel_style = {'size': 8}
+
+    ax.coastlines(linewidth=0.7)
+    ax.set_title(filename if title is None else title, fontsize=10)
+    fig.suptitle(sup_title, fontsize=11, fontweight='bold')
+    fig.tight_layout()
+    fig.savefig(output_dir / f"{filename}.png", bbox_inches='tight', dpi=750)
+
+
+def plot_daily(data_dir, output_dir, col_name, sup_title, file_name=None, time_index=-1):
     if file_name:
-        data = xr.open_dataset(data_dir / file_name)
+        data = xr.open_dataset(data_dir / f'{file_name}.nc')
     else:
         filenames = glob.glob(str(data_dir) + "/*.nc")
         data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")
 
-    fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
+    data_xr = data[col_name].isel(time=time_index)
 
-    data[col_name].isel(time=time_index).plot(ax=ax, transform=ccrs.PlateCarree())
+    plot(data_xr, output_dir, file_name, sup_title)
 
-    ax.coastlines()
-    # ax.gridlines(draw_labels=True)    // lat/lon labels
-    fig.tight_layout()
-    fig.savefig(output_dir / f"{ax.get_title()}.png", dpi=750)
+
+def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
+    filenames = glob.glob(str(data_dir) + "/*.nc")
+    data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")
+
+    data = data.sortby('time')
+    data = data.resample(time='1Y').mean(dim='time')
+
+    for year in data.time.values:
+        data_xr = data[f'sm_{spatial_res}'].sel(time=year)
+        year_str = pd.to_datetime(year).year
+
+        plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}')
 
 
 def plot_sm_results():
-    spatial_res = 'medium_res'
-    version_dir = '../results/v3_test'
+    version_dir = '../results/v13_po'
+    spatial_res = 'high_res'
+    sup_title = f'ESA CCI SM (0.0{"1" if spatial_res == "high_res" else "5"}°)'
     data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
-    output_dir = Path(f'{version_dir}/plots/sm/{spatial_res}')
-    output_dir.mkdir(parents=True, exist_ok=True)
 
-    plot_xr(data_dir, output_dir, f'sm_{spatial_res}', file_name='2014-01-16.nc')
+    daily = False
+    if daily:
+        output_dir = Path(f'{version_dir}/plots/daily/{spatial_res}')
+        output_dir.mkdir(parents=True, exist_ok=True)
+        for day in ['2014-01-16', '2014-06-16', '2022-01-16', '2022-06-16']:
+            plot_daily(data_dir, output_dir, f'sm_{spatial_res}', sup_title, file_name=day)
+
+    annual = True
+    if annual:
+        output_dir = Path(f'{version_dir}/plots/annual/{spatial_res}')
+        output_dir.mkdir(parents=True, exist_ok=True)
+        plot_annual_mean(spatial_res, data_dir, output_dir, sup_title)
+
+
+def plot_esa_cci_sm_mean():
+    output_dir = Path('../datasets/ESA_CCI_SM_GAPFILLED')
+    data = xr.open_dataset('../datasets/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+    sup_title = f'ESA CCI SM (0.25°)'
+
+    bbox = {
+        'min_lon': -11,
+        'max_lon': 40,
+        'min_lat': 35,
+        'max_lat': 72
+    }
+    data = c_preprocess.spatial_masking_to_bbox(data, bbox)
+    data = data.sel(time=data.time.dt.year >= 2014)
+
+    data = data.sortby('time').resample(time='Y').mean('time').mean(dim='time')
+
+    data_xr = data[f'sm']
+    title = 'Mean 2014 - 2022'
+
+    plot(data_xr, output_dir, title, sup_title)
+
+
+def plot_timeseries():
+    version_dir = '../results/v13_po'
+    spatial_res = 'medium_res'
+    data_dir = f'{version_dir}/datasets/{spatial_res}'
+    filenames = glob.glob(data_dir + "/*.nc")
+
+    cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+    cci_sm = xr.open_dataset('../datasets/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+    cci_sm = cci_sm.sel(time=cci_sm.time.dt.year >= 2014)
+
+
+    cci_sm_downscaled_ts = cci_sm_downscaled.sel(lat=45, lon=8, method='nearest')
+    cci_sm_ts = cci_sm.sel(lat=45, lon=8, method='nearest')
+
+    # Plotting
+    plt.figure(figsize=(10, 5))
+
+    # Plotting the first time series
+    plt.plot(cci_sm_downscaled_ts.time, cci_sm_downscaled_ts[f'sm_{spatial_res}'], label='Time Series 1', color='blue')
+
+    # Plotting the second time series
+    plt.plot(cci_sm_ts.time, cci_sm_ts['sm'], label='Time Series 2', color='red')
+
+    # Adding labels and title
+    plt.xlabel('Time')
+    plt.ylabel('Value')
+    plt.title('Comparison of Two Time Series')
+
+    # Adding legend
+    plt.legend()
+
+    # Display plot
+    plt.grid(True)
+    plt.show()
+
+    output_dir = Path(f'{version_dir}/plots/ts')
+    plt.savefig(output_dir / f"test.png", bbox_inches='tight', dpi=750)
 
 
 def plot_nc():
     data_dir = Path('../datasets/ESA_CCI_SM_GAPFILLED')
     output_dir = data_dir
 
-    plot_xr(data_dir, output_dir, 'sm', 'esa_cci_sm_gapfilled.nc')
+    plot_daily(data_dir, output_dir, 'sm', 'esa_cci_sm_gapfilled.nc')
 
 
 def main():
     sns.set_theme()
-    plot_sm_results()
+    plot_esa_cci_sm_mean()
 
 
 if __name__ == '__main__':
