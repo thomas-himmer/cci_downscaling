@@ -18,7 +18,7 @@ from h_utils import get_time, print_time
 datapath = os.path.join("..", "datasets")
 
 # outpath depending on version
-outpath = os.path.join("..", "results", "v6_test")
+outpath = os.path.join("..", "results", "v13_po")
 
 if not os.path.exists(outpath):
     os.makedirs(outpath)
@@ -93,6 +93,7 @@ def downscale_sm(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_
         resampled_xr = resampled_xr.interp(lat=downscaled_sm_xr["sm_"+spatial_res].lat.values, lon=downscaled_sm_xr["sm_"+spatial_res].lon.values, method="nearest")
         rescaling_factors2 = (downscaled_sm_xr["sm_"+spatial_res] / resampled_xr)
 
+        # TODO: fix and include rescaling factor
         """
         rescaling_factors = (sm_xr_coarse_res / resampled_xr)
         new_lon = downscaled_sm_xr["sm_"+spatial_res].lon.values
@@ -104,7 +105,7 @@ def downscale_sm(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_
         """
 
         downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_"+spatial_res].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
-        downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_" + spatial_res] * rescaling_factors2 # * rescaling_factors
+        downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_" + spatial_res] * rescaling_factors2 # * rescaling_factors TODO: fix and include rescaling factor
 
         downscaled_sm_xr["sm_"+spatial_res] = xr.where(downscaled_sm_xr["sm_"+spatial_res] > 0.65, 0.65, downscaled_sm_xr["sm_"+spatial_res])
         downscaled_sm_xr["sm_"+spatial_res] = xr.where(downscaled_sm_xr["sm_"+spatial_res] < 0, 0, downscaled_sm_xr["sm_"+spatial_res])
@@ -149,14 +150,14 @@ def downscale_C2M():
     soil_xr = c_reader.read_soil_properties(os.path.join(datapath, "SOIL"), spatial_resolution)
     dem_xr = c_reader.read_dem(os.path.join(datapath, "CopDEM"), spatial_resolution)
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
+    filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=c_reader.add_time_dim, concat_dim="time", combine="nested")
 
     bbox = {
-        'min_lon': 18,
-        'max_lon': 20,
-        'min_lat': 68,
-        'max_lat': 70
+        'min_lon': 6,
+        'max_lon': 12,
+        'min_lat': 43,
+        'max_lat': 47
     }
     crop = True
     if crop:
@@ -229,14 +230,14 @@ def downscale_M2H():
     soil_xr = c_reader.read_soil_properties(os.path.join(datapath, "SOIL"), "medium_res")
     dem_xr = c_reader.read_dem(os.path.join(datapath, "CopDEM"), "medium_res")
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
+    filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=c_reader.add_time_dim, concat_dim="time", combine="nested")
 
     bbox = {
-        'min_lon': 17,
-        'max_lon': 20,
-        'min_lat': 67,
-        'max_lat': 70
+        'min_lon': 6,
+        'max_lon': 12,
+        'min_lat': 43,
+        'max_lat': 47
     }
     crop = True
     if crop:
@@ -314,5 +315,5 @@ def downscale_M2H():
 
 if __name__ == "__main__":
     t_program = get_time()
-    downscale_C2M()
-    print_time(t_program, 'downscale_C2M', outpath)
+    downscale_M2H()
+    print_time(t_program, 'downscale_M2H', outpath)
