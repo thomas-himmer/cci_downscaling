@@ -119,12 +119,13 @@ def extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for var in all_data.columns:
-
         plt.figure(figsize=(4,3))
-        sns.distplot(pd.Series(all_data[var]), rug=True, color='darkblue',
-                kde_kws = {'linewidth': 3},
-                hist_kws={'alpha': .25},
-                rug_kws = {'color': 'black', "linewidth":.5})
+        sns.histplot(
+            pd.Series(all_data[var]), kde=True,
+            color='darkblue', line_kws={'linewidth': 2},
+            stat="density", kde_kws=dict(cut=3),
+            alpha=.3, edgecolor=(1, 1, 1, .3)
+        )
         #plt.title(var)
         plt.tight_layout()
         plt.savefig(output_dir / f"distribution_training_set_{var}.png", dpi=350)
