@@ -177,6 +177,7 @@ def read_dem(dem_path, spatial_res):
 
 
 def add_time_dim(xda):
+    """Add time dimension from filename when using open_mfdataset."""
     file_path = Path(xda.encoding["source"])
     file_name = file_path.stem
     date_str = file_name.split('_')[3]
