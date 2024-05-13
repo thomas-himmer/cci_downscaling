@@ -1,5 +1,4 @@
 import glob
-import os
 import reader
 from cci_downscaling.preprocess import preprocess
 import ML_downscaling_esaccism
@@ -13,13 +12,11 @@ import traceback
 from cci_downscaling.utils import get_time, print_time
 
 # datapath
-datapath = os.path.join("../..", "datasets")
+datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = os.path.join("..", "..", "results", "v13_po")
-
-if not os.path.exists(outpath):
-    os.makedirs(outpath)
+outpath = Path('../../results/v15_test')
+outpath.mkdir(parents=True, exist_ok=True)
 
 predictors = ["ndvi", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 
@@ -141,12 +138,12 @@ def downscale_C2M():
     # 1.1) training model -------------------------------------------------------------------------------------------- #
     spatial_resolution = "medium_res"
 
-    cci025_xr = xr.open_dataset(os.path.join(datapath, "ESA_CCI_SM_GAPFILLED", "esa_cci_sm_gapfilled.nc")).sortby('lat')
-    cci125_xr = xr.open_dataset(os.path.join(datapath, "ESA_CCI_SM_GAPFILLED", "esa_cci_sm_gapfilled_coarse.nc")).sortby('lat')
+    cci025_xr = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
+    cci125_xr = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled_coarse.nc').sortby('lat')
 
-    lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), spatial_resolution)
-    soil_xr = reader.read_soil_properties(os.path.join(datapath, "SOIL"), spatial_resolution)
-    dem_xr = reader.read_dem(os.path.join(datapath, "CopDEM"), spatial_resolution)
+    lc_xr = reader.read_lc(datapath / 'CLC' / 'europe', spatial_resolution)
+    soil_xr = reader.read_soil_properties(datapath / 'SOIL', spatial_resolution)
+    dem_xr = reader.read_dem(datapath / 'CopDEM', spatial_resolution)
 
     filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
@@ -198,7 +195,7 @@ def downscale_C2M():
     # ---------------------------------------------------------------------------------------------------------------- #
     # 1.2) deploying the model (to be run independently from 1.1) ----------------------------------------------------
 
-    rf_regr = joblib.load(os.path.join(outpath, "downscaling_models", spatial_resolution, "RFregressor.sav"))
+    rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_resolution / 'RFregressor.sav')
 
     cci_resampled_xr = preprocess.resample_to_higher_res(dem_xr, cci025_xr, "soil_moisture", spatial_resolution)
     cci_resampled_xr = cci_resampled_xr["sm"]
@@ -219,14 +216,14 @@ def downscale_M2H():
     # 2.1) training the model ---------------------------------------------------------------------------------------- #
     spatial_resolution = "high_res"
 
-    cci025_xr = xr.open_dataset(os.path.join(datapath, "ESA_CCI_SM_GAPFILLED", "esa_cci_sm_gapfilled.nc")).sortby('lat')
+    cci025_xr = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
 
-    cci005_xr = reader.read_cci005_sm(os.path.join(outpath, "datasets", "medium_res"))
+    cci005_xr = reader.read_cci005_sm(outpath / 'datasets' / 'medium_res')
     cci005_xr = cci005_xr["sm_medium_res"]
 
     lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), "medium_res")
-    soil_xr = reader.read_soil_properties(os.path.join(datapath, "SOIL"), "medium_res")
-    dem_xr = reader.read_dem(os.path.join(datapath, "CopDEM"), "medium_res")
+    soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'medium_res')
+    dem_xr = reader.read_dem(datapath / 'CopDEM', 'medium_res')
 
     filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
@@ -271,8 +268,8 @@ def downscale_M2H():
     # 1.2) deploying the model --------------------------------------------------------------------------------------- #
 
     lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), "high_res")
-    soil_xr = reader.read_soil_properties(os.path.join(datapath, "SOIL"), "high_res")
-    dem_xr = reader.read_dem(os.path.join(datapath, "CopDEM"), "high_res")
+    soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'high_res')
+    dem_xr = reader.read_dem(datapath / 'CopDEM', 'high_res')
 
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
 
@@ -303,7 +300,7 @@ def downscale_M2H():
     cci_resampled_xr = preprocess.resample_to_higher_res(dem_xr, cci_cropped_xr, "cci",
                                                            "high_res")  # why here cci and in C2M "soil_moisture"?
 
-    rf_regr = joblib.load(os.path.join(outpath, "downscaling_models", "high_res", "RFregressor.sav"))
+    rf_regr = joblib.load(outpath / 'downscaling_models' / 'high_res' / 'RFregressor.sav')
 
     all_timestamps = range(len(cci_cropped_xr.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
@@ -313,5 +310,5 @@ def downscale_M2H():
 
 if __name__ == "__main__":
     t_program = get_time()
-    downscale_M2H()
-    print_time(t_program, 'downscale_M2H', outpath)
+    downscale_C2M()
+    print_time(t_program, 'downscale_C2M', outpath)

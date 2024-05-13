@@ -1,4 +1,3 @@
-import os
 import pandas as pd
 import numpy as np
 from skopt import BayesSearchCV
@@ -148,8 +147,7 @@ def extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr
 
 
 def read_training_data(spatial_res, inpath):
-    all_data = pd.read_csv(os.path.join(inpath, "csv", spatial_res, "training_data.csv"))
-
+    all_data = pd.read_csv(inpath / 'csv' / spatial_res / 'training_data.csv')
     return all_data
 
 
@@ -183,7 +181,7 @@ def train_downscaling_models(spatial_res, outpath):
 
     # read best hyperparameter setting for each model
     # -------------------------- random forest --------------------------
-    rf_regr = joblib.load(os.path.join(outpath, "downscaling_models", spatial_res, "RF_best_params.sav"))
+    rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RF_best_params.sav')
     rf_regr = RandomForestRegressor(criterion=rf_regr["criterion"], max_features=rf_regr["max_features"],
                                     min_samples_leaf=rf_regr["min_samples_leaf"],
                                     min_samples_split=rf_regr["min_samples_split"], n_estimators=500, n_jobs=30)
@@ -195,9 +193,9 @@ def train_downscaling_models(spatial_res, outpath):
     rf_regr.fit(X, Y)
     print_time(t_train, 'RandomForestRegressor.fit', outpath)
 
-    joblib.dump(rf_regr, os.path.join(outpath, "downscaling_models", spatial_res, "RFregressor.sav"))
+    joblib.dump(rf_regr, outpath / 'downscaling_models' / spatial_res / 'RFregressor.sav')
 
-    rf_regr = joblib.load(os.path.join(outpath, "downscaling_models", spatial_res, "RFregressor.sav"))
+    rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RFregressor.sav')
     # plot Permutation Importance --------------------------------------------------------------------------------------
     # (from https://scikit-learn.org/stable/auto_examples/inspection/plot_permutation_importance.html)
     # 1) using the entire training dataset
