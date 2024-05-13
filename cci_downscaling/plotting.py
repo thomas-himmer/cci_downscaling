@@ -72,12 +72,12 @@ def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
 
 
 def plot_sm_results():
-    version_dir = '../results/v13_po'
-    spatial_res = 'high_res'
+    version_dir = '../../results/v15_test'
+    spatial_res = 'medium_res'
     sup_title = f'ESA CCI SM (0.0{"1" if spatial_res == "high_res" else "5"}°)'
     data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
 
-    daily = False
+    daily = True
     if daily:
         output_dir = Path(f'{version_dir}/plots/daily/{spatial_res}')
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -114,7 +114,7 @@ def plot_esa_cci_sm_mean():
 
 
 def plot_timeseries():
-    version_dir = '../results/v13_po'
+    version_dir = '../../results/v13_po'
     spatial_res = 'medium_res'
     data_dir = f'{version_dir}/datasets/{spatial_res}'
     filenames = glob.glob(data_dir + "/*.nc")
@@ -161,7 +161,7 @@ def plot_nc():
 
 def main():
     sns.set_theme()
-    plot_esa_cci_sm_mean()
+    plot_sm_results()
 
 
 if __name__ == '__main__':
