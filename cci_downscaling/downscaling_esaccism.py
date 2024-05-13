@@ -2,7 +2,7 @@ import glob
 import os
 import reader
 from cci_downscaling.preprocess import preprocess
-import ML_downscaling_esaccism_europe
+import ML_downscaling_esaccism
 import numpy as np
 import xarray as xr
 import pandas as pd
@@ -10,13 +10,13 @@ import joblib
 from joblib import Parallel, delayed
 from pathlib import Path
 import traceback
-from cci_downscaling.utils.utils import get_time, print_time
+from cci_downscaling.utils import get_time, print_time
 
 # datapath
-datapath = os.path.join("..", "datasets")
+datapath = os.path.join("../..", "datasets")
 
 # outpath depending on version
-outpath = os.path.join("..", "results", "v13_po")
+outpath = os.path.join("..", "..", "results", "v13_po")
 
 if not os.path.exists(outpath):
     os.makedirs(outpath)
@@ -189,11 +189,11 @@ def downscale_C2M():
             ndvi_xr, dem_xr, soil_xr, lc_xr, cci025_xr)  # now all predictors have a resolution of 0.25°
 
         # train the RF model, and save it for future use
-        ML_downscaling_esaccism_europe.extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr,
+        ML_downscaling_esaccism.extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr,
                                                                lc_resampled_xr,
                                                                cci025_xr, cci125_xr, spatial_resolution, outpath)
 
-        ML_downscaling_esaccism_europe.train_downscaling_models(spatial_resolution, outpath)
+        ML_downscaling_esaccism.train_downscaling_models(spatial_resolution, outpath)
 
     # ---------------------------------------------------------------------------------------------------------------- #
     # 1.2) deploying the model (to be run independently from 1.1) ----------------------------------------------------
@@ -263,10 +263,10 @@ def downscale_M2H():
     cci005_xr = cci005_xr.loc[dict(time=slice(tmin, tmax))]
 
     # train the RF model, and save it for future use
-    ML_downscaling_esaccism_europe.extract_training_data(ndvi_xr, dem_xr, soil_xr, lc_xr,
+    ML_downscaling_esaccism.extract_training_data(ndvi_xr, dem_xr, soil_xr, lc_xr,
                                                            cci005_xr, cci025_xr, spatial_resolution, outpath)
 
-    ML_downscaling_esaccism_europe.train_downscaling_models(spatial_resolution, outpath)
+    ML_downscaling_esaccism.train_downscaling_models(spatial_resolution, outpath)
 
     # 1.2) deploying the model --------------------------------------------------------------------------------------- #
 

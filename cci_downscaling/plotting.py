@@ -1,4 +1,6 @@
 import glob
+import os
+
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 from matplotlib import ticker
@@ -8,6 +10,8 @@ import pandas as pd
 import xarray as xr
 from pathlib import Path
 from cci_downscaling.preprocess import preprocess
+
+datapath = os.path.join("../../..", "datasets")
 
 
 def plot(data_xr, output_dir, filename, sup_title, title=None):
@@ -88,8 +92,8 @@ def plot_sm_results():
 
 
 def plot_esa_cci_sm_mean():
-    output_dir = Path('../datasets/ESA_CCI_SM_GAPFILLED')
-    data = xr.open_dataset('../datasets/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+    output_dir = Path(f'{datapath}/ESA_CCI_SM_GAPFILLED')
+    data = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
     sup_title = f'ESA CCI SM (0.25°)'
 
     bbox = {
@@ -116,7 +120,7 @@ def plot_timeseries():
     filenames = glob.glob(data_dir + "/*.nc")
 
     cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
-    cci_sm = xr.open_dataset('../datasets/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+    cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
     cci_sm = cci_sm.sel(time=cci_sm.time.dt.year >= 2014)
 
 
@@ -149,7 +153,7 @@ def plot_timeseries():
 
 
 def plot_nc():
-    data_dir = Path('../datasets/ESA_CCI_SM_GAPFILLED')
+    data_dir = Path(f'{datapath}/ESA_CCI_SM_GAPFILLED')
     output_dir = data_dir
 
     plot_daily(data_dir, output_dir, 'sm', 'esa_cci_sm_gapfilled.nc')

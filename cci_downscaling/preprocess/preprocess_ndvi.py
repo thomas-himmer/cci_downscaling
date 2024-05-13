@@ -3,6 +3,8 @@ import xarray as xr
 import numpy as np
 from cci_downscaling.preprocess import preprocess
 
+datapath = os.path.join("../../..", "datasets")
+
 
 def interpolate_ndvi(ndvi_xr, outpath):
     # 1.1 interpolate nans over time dimension (with extrapolation)
@@ -81,8 +83,8 @@ def crop_ndvi(cop_path, outpath):
 
 
 def preprocess_cop():
-    in_path = '../datasets/NDVI/NEW/NDVI_Copernicus_1km_skand_test.nc'
-    out_path = '../datasets/NDVI/NEW/NDVI_Copernicus_1km_skand_test_ts_interp_noext.nc'
+    in_path = f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km_skand_test.nc'
+    out_path = f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km_skand_test_ts_interp_noext.nc'
 
     # upscale_cop_to_1km(cop300m_path, cop1km_path)
 

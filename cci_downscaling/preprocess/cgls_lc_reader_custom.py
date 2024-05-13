@@ -576,7 +576,8 @@ def example_usecase():
     (100 * 100 m). Finally stores the resampled, reclassified image as .nc
     """
     user = 'thimmer'
-    path_in = f"../datasets/clc/original/PROBAV_LC100_global_v3.0.1_2019-nrt_Discrete-Classification-map_EPSG-4326.tif"
+    datapath = os.path.join("../../..", "datasets")
+    path_in = f"{datapath}/clc/original/PROBAV_LC100_global_v3.0.1_2019-nrt_Discrete-Classification-map_EPSG-4326.tif"
 
     # extend: [min_lat, max_lat, min_lon, max_lon]
     extendCoords = {
@@ -586,7 +587,7 @@ def example_usecase():
     region = 'europe'
     coords = extendCoords[region]
 
-    outpath = Path(f'../datasets/clc/{region}')
+    outpath = Path(f'{datapath}/clc/{region}')
     outpath.mkdir(parents=True, exist_ok=True)
 
     outfile = 'lc_high_res'

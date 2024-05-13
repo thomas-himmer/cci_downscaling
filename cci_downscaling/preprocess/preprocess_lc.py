@@ -2,6 +2,8 @@ import os
 import xarray as xr
 import numpy as np
 
+datapath = os.path.join("../../..", "datasets")
+
 
 def extract_classes(in_path, outpath):
     res = xr.open_dataset(in_path)
@@ -29,17 +31,17 @@ def replace_values_with_1(in_path, outpath):
 
 
 def main():
-    in_path = '../datasets/landcover/resamp10_europe_reclass_cgls_lc.nc'
-    outpath = '../datasets/landcover/high_res_raw'
+    in_path = f'{datapath}/landcover/resamp10_europe_reclass_cgls_lc.nc'
+    outpath = f'{datapath}/landcover/high_res_raw'
 
     # extract_classes(in_path, outpath)
 
-    in_path = '../datasets/landcover/high_res_raw'
-    outpath = '../datasets/landcover/high_res_resampled'
+    in_path = f'{datapath}/landcover/high_res_raw'
+    outpath = f'{datapath}/landcover/high_res_resampled'
     # resample_to_exact_res(in_path, outpath, 0.01)
 
-    in_path = '../datasets/landcover/medium_res_resampled'
-    outpath = '../datasets/landcover/medium_res'
+    in_path = f'{datapath}/landcover/medium_res_resampled'
+    outpath = f'{datapath}/landcover/medium_res'
     replace_values_with_1(in_path, outpath)
 
 
