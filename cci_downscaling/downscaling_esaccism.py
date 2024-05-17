@@ -179,9 +179,6 @@ def downscale_C2M():
     cci025_xr = cci025_xr.interp(lat=lat_025, lon=lon_025)
     cci125_xr = cci125_xr.interp(lat=lat_125, lon=lon_125)
 
-    lc_xr = preprocess.upscale(lc_xr, dem_xr)
-
-    ndvi_xr = preprocess.upscale(ndvi_xr, dem_xr)
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
     # temporal masking NDVI - to match CCI-SM temporal coverage
@@ -259,13 +256,7 @@ def downscale_M2H():
     ndvi_xr = ndvi_xr.interp(lat=lat_005, lon=lon_005)
     cci025_xr = cci025_xr.interp(lat=lat_025, lon=lon_025)
 
-    lc_xr = preprocess.upscale(lc_xr, dem_xr)
-
-    ndvi_xr = preprocess.upscale(ndvi_xr, dem_xr)
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
-
-    # spatial masking
-    cci005_xr = preprocess.spatial_masking(cci005_xr, dem_xr)
 
     # temporal masking NDVI - to match CCI-SM temporal coverage
     tmin = max(cci005_xr.time[0].values, ndvi_xr.time[0].values)
@@ -302,30 +293,21 @@ def downscale_M2H():
     dem_xr = dem_xr.interp(lat=lat_001, lon=lon_001)
     ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
 
-    lc_xr = preprocess.upscale(lc_xr, dem_xr)
-
-    ndvi_xr = preprocess.upscale(ndvi_xr, dem_xr)
-
-    # spatial masking
-    cci005_xr = preprocess.spatial_masking(cci005_xr, dem_xr)
-    cci_cropped_xr = preprocess.spatial_masking(cci005_xr, dem_xr)
-
     # temporal masking - it only interests NDVI and CCI-SM
     tmin = max(cci005_xr.time[0].values, ndvi_xr.time[0].values)
     tmax = min(cci005_xr.time[-1].values, ndvi_xr.time[-1].values)
     ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
     cci005_xr = cci005_xr.loc[dict(time=slice(tmin, tmax))]
-    cci_cropped_xr = cci_cropped_xr.loc[dict(time=slice(tmin, tmax))]
 
-    cci_resampled_xr = preprocess.resample_to_higher_res(dem_xr, cci_cropped_xr, "cci",
+    cci_resampled_xr = preprocess.resample_to_higher_res(dem_xr, cci005_xr, "cci",
                                                            "high_res")  # why here cci and in C2M "soil_moisture"?
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / 'high_res' / 'RFregressor.sav')
 
-    all_timestamps = range(len(cci_cropped_xr.time))
+    all_timestamps = range(len(cci005_xr.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
         (delayed(downscale_sm)(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, cci_resampled_xr,
-                               cci_cropped_xr.isel(time=t), t, "high_res") for t in all_timestamps)
+                               cci005_xr.isel(time=t), t, "high_res") for t in all_timestamps)
 
 
 if __name__ == "__main__":
