@@ -122,14 +122,12 @@ def read_cci_sm(ccism_path, gapfilled=False):
 
 
 def read_cci005_sm(sm_path):
-
-    filenames = glob.glob(sm_path+"/*.nc")
+    filenames = glob.glob(str(sm_path) + "/*.nc")
 
     ccism = xr.open_mfdataset(filenames, combine="nested", concat_dim="time")  # my change! : combine="nested"
     ccism["lat"] = ccism.lat.astype(np.float64)
     ccism["lon"] = ccism.lon.astype(np.float64)
-    ccism = ccism.assign_coords({"lat": np.round(ccism.lat,3).values,
-                                      "lon": np.round(ccism.lon,3).values})
+    ccism = round_coords(ccism)
 
     return ccism
 
@@ -174,6 +172,18 @@ def read_dem(dem_path, spatial_res):
                                "lon": np.round(dem.lon + 0.005, 3).values})
 
     return dem
+
+
+def get_coords_range(bbox, resolution):
+    # round to 2 decimals because of floating point errors
+    lat_range = np.arange(bbox['min_lat'], bbox['max_lat'], resolution).round(2)
+    lon_range = np.arange(bbox['min_lon'], bbox['max_lon'], resolution).round(2)
+    return lat_range, lon_range
+
+
+def round_coords(data_xr):
+    data_xr = data_xr.assign_coords(lon=data_xr.lon.round(2), lat=data_xr.lat.round(2))
+    return data_xr
 
 
 def add_time_dim(xda):

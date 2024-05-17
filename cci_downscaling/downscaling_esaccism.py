@@ -15,8 +15,23 @@ from cci_downscaling.utils import get_time, print_time
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/v15_test')
+outpath = Path('../../results/v17_po')
 outpath.mkdir(parents=True, exist_ok=True)
+
+# bounding box for cropping
+bbox = {
+        'min_lon': 6,
+        'max_lon': 12,
+        'min_lat': 43,
+        'max_lat': 47
+    }
+
+# define exact coordinates for interpolation
+lat_001, lon_001 = reader.get_coords_range(bbox, 0.01)
+lat_005, lon_005 = reader.get_coords_range(bbox, 0.05)
+lat_025, lon_025 = reader.get_coords_range(bbox, 0.25)
+lat_125, lon_125 = reader.get_coords_range(bbox, 1.25)
+
 
 predictors = ["ndvi", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 
@@ -88,8 +103,6 @@ def downscale_sm(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_
         resampled_xr = resampled_xr.interp(lat=downscaled_sm_xr["sm_"+spatial_res].lat.values, lon=downscaled_sm_xr["sm_"+spatial_res].lon.values, method="nearest")
         rescaling_factors2 = (downscaled_sm_xr["sm_"+spatial_res] / resampled_xr)
 
-        # TODO: fix and include rescaling factor
-        """
         rescaling_factors = (sm_xr_coarse_res / resampled_xr)
         new_lon = downscaled_sm_xr["sm_"+spatial_res].lon.values
         new_lat = downscaled_sm_xr["sm_"+spatial_res].lat.values
@@ -97,10 +110,9 @@ def downscale_sm(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_
                                                      kwargs={"fill_value": "extrapolate"})
 
         rescaling_factors = rescaling_factors.transpose("lat", "lon")
-        """
 
         downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_"+spatial_res].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
-        downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_" + spatial_res] * rescaling_factors2 # * rescaling_factors TODO: fix and include rescaling factor
+        downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_" + spatial_res] * rescaling_factors2 * rescaling_factors
 
         downscaled_sm_xr["sm_"+spatial_res] = xr.where(downscaled_sm_xr["sm_"+spatial_res] > 0.65, 0.65, downscaled_sm_xr["sm_"+spatial_res])
         downscaled_sm_xr["sm_"+spatial_res] = xr.where(downscaled_sm_xr["sm_"+spatial_res] < 0, 0, downscaled_sm_xr["sm_"+spatial_res])
@@ -148,15 +160,9 @@ def downscale_C2M():
     filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
 
-    bbox = {
-        'min_lon': 6,
-        'max_lon': 12,
-        'min_lat': 43,
-        'max_lat': 47
-    }
     crop = True
     if crop:
-        # ----- crop to test region -----
+        # ----- crop to bounding box -----
         cci025_xr = preprocess.spatial_masking_to_bbox(cci025_xr, bbox)
         cci125_xr = preprocess.spatial_masking_to_bbox(cci125_xr, bbox)
         lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
@@ -164,6 +170,14 @@ def downscale_C2M():
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
         ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
         # -------------------------------
+
+    # interpolate datasets to exact coordinates
+    lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
+    soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
+    dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
+    ndvi_xr = ndvi_xr.interp(lat=lat_005, lon=lon_005)
+    cci025_xr = cci025_xr.interp(lat=lat_025, lon=lon_025)
+    cci125_xr = cci125_xr.interp(lat=lat_125, lon=lon_125)
 
     lc_xr = preprocess.upscale(lc_xr, dem_xr)
 
@@ -228,21 +242,22 @@ def downscale_M2H():
     filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
 
-    bbox = {
-        'min_lon': 6,
-        'max_lon': 12,
-        'min_lat': 43,
-        'max_lat': 47
-    }
     crop = True
     if crop:
-        # ----- crop to test region -----
+        # ----- crop to bounding box -----
         cci025_xr = preprocess.spatial_masking_to_bbox(cci025_xr, bbox)
         lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
         soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
         ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
         # -------------------------------
+
+    # interpolate datasets to exact coordinates
+    lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
+    soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
+    dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
+    ndvi_xr = ndvi_xr.interp(lat=lat_005, lon=lon_005)
+    cci025_xr = cci025_xr.interp(lat=lat_025, lon=lon_025)
 
     lc_xr = preprocess.upscale(lc_xr, dem_xr)
 
@@ -275,12 +290,17 @@ def downscale_M2H():
 
     crop = True
     if crop:
-        # ----- crop to test region -----
+        # ----- crop to bounding box -----
         lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
         soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
         ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
         # -------------------------------
+
+    lc_xr = lc_xr.interp(lat=lat_001, lon=lon_001)
+    soil_xr = soil_xr.interp(lat=lat_001, lon=lon_001)
+    dem_xr = dem_xr.interp(lat=lat_001, lon=lon_001)
+    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
 
     lc_xr = preprocess.upscale(lc_xr, dem_xr)
 
