@@ -1,6 +1,6 @@
 # cci_downscaling
 
-[![license](https://img.shields.io/badge/license-Apache%202.0-black)](https://github.com/thomas-himmer/cci_downscaling/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/thomas-himmer/cci_downscaling/blob/main/LICENSE)
 
 This repository contains Python code for downscaling ESA CCI Soil Moisture data using machine learning.
 
