@@ -186,7 +186,7 @@ def round_coords(data_xr):
     return data_xr
 
 
-def add_time_dim(xda):
+def add_time_dim_ndvi(xda):
     """Add time dimension from filename when using open_mfdataset."""
     file_path = Path(xda.encoding["source"])
     file_name = file_path.stem
@@ -194,6 +194,16 @@ def add_time_dim(xda):
     year, month, day = date_str[:4], date_str[4:6], date_str[6:8]
     dt = datetime.strptime(f'{year}-{month}-{day}', '%Y-%m-%d')
     dt = pd.to_datetime(dt)
+
+    xda = xda.expand_dims(time=[dt])
+    return xda
+
+
+def add_time_dim_lst(xda):
+    """Add time dimension from filename when using open_mfdataset."""
+    file_path = Path(xda.encoding["source"])
+    file_name = file_path.stem
+    dt = pd.to_datetime(file_name)
 
     xda = xda.expand_dims(time=[dt])
     return xda

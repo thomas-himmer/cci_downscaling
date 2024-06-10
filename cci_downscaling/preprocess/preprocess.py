@@ -29,13 +29,14 @@ def temporal_masking(to_mask, reference):
     return cropped
 
 
-def upscaling_predictors(xr1, xr2, xr3, xr4, xr_ref):
+def upscaling_predictors(xr1, xr2, xr3, xr4, xr5, xr_ref):
     xr1 = upscale(xr1, xr_ref)
     xr2 = upscale(xr2, xr_ref)
     xr3 = upscale(xr3, xr_ref)
     xr4 = upscale(xr4, xr_ref)
+    xr5 = upscale(xr5, xr_ref)
 
-    return xr1, xr2, xr3, xr4
+    return xr1, xr2, xr3, xr4, xr5
 
 
 def upscale(to_upscale, ref, kwargs=None):
@@ -72,9 +73,8 @@ def upscale_cci(ccism_cropped):
     return cci_rolling
 
 
-def coarsen_cci(ccism_cropped):
-    cci_coarse = ccism_cropped.coarsen(lon=5, lat=5).mean()
-    return cci_coarse
+def coarsen_by_factor_5(xr_dataset):
+    return xr_dataset.coarsen(lon=5, lat=5).mean()
 
 
 def get_daily_observations(dataset_xr):
