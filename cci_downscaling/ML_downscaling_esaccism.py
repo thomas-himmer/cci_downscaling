@@ -189,7 +189,9 @@ def train_downscaling_models(spatial_res, outpath):
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RF_best_params.sav')
     rf_regr = RandomForestRegressor(criterion=rf_regr["criterion"], max_features=rf_regr["max_features"],
                                     min_samples_leaf=rf_regr["min_samples_leaf"],
-                                    min_samples_split=rf_regr["min_samples_split"], n_estimators=500, n_jobs=30)
+                                    min_samples_split=rf_regr["min_samples_split"],
+                                    n_estimators=rf_regr["n_estimators"],
+                                    n_jobs=30)
 
     # ------------------------------------------------------------------------------------------------------------------
     # train the RF model using all available data, and save them for later use
