@@ -9,17 +9,18 @@ import joblib
 from joblib import Parallel, delayed
 from pathlib import Path
 import traceback
-from cci_downscaling.utils import get_time, print_time
+from cci_downscaling.utils import get_time, print_time, log_ancillary_data
 
 # datapath
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/v19_po_lst')
+outpath = Path('../../results/v21_po_lst')
 outpath.mkdir(parents=True, exist_ok=True)
 
 # bounding box for cropping
 bbox = {
+        'region': 'Po',
         'min_lon': 6,
         'max_lon': 12,
         'min_lat': 43,
@@ -162,8 +163,11 @@ def downscale_C2M():
     filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
 
-    filenames_lst = glob.glob(f'{datapath}/LST/esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY/Po/*.nc')
+    lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
+    filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
+
+    log_ancillary_data(lst_dataset, outpath)
 
     crop = True
     if crop:
