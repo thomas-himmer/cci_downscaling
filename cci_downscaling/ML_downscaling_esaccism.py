@@ -11,7 +11,7 @@ from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from pathlib import Path
 from cci_downscaling.utils import get_time, print_time
 
-predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
+predictors = ["ndvi", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 target = ["sm"]
 scores = ["r2", "neg_root_mean_squared_error"]
 
@@ -25,7 +25,7 @@ param_grid_rf = {
 }
 
 
-def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr, soil_resampled_xr, lc_resampled_xr, sm_xr, sm_coarse_xr, spatial_res, outpath=False):
+def extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr, lc_resampled_xr, sm_xr, sm_coarse_xr, spatial_res, outpath=False):
     tmin = sm_xr.time.min().values
     tmax = sm_xr.time.max().values
 
@@ -74,11 +74,6 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
                 tmp_ndvi = tmp_ndvi.compute()
                 tmp_ndvi_daily = tmp_ndvi.to_series()
 
-            tmp_lst = lst_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
-            tmp_lst = tmp_lst.chunk(chunks=len(tmp_lst))
-            tmp_lst = tmp_lst.compute()
-            tmp_lst_daily = tmp_lst.to_series()
-
             if spatial_res == "medium_res":
                 tmp_sm_target = sm_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
                 tmp_sm_coarse_predictor = sm_coarse_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)
@@ -88,7 +83,6 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
 
             tmp_df = pd.DataFrame({"sm": tmp_sm_target.to_series(),
                                    "ndvi": tmp_ndvi_daily,
-                                   "lst": tmp_lst_daily,
                                    "elevation": tmp_dem.values,
                                    "clay": tmp_soil["clay"].values,
                                    "sand": tmp_soil["sand"].values,
@@ -229,8 +223,6 @@ def train_downscaling_models(spatial_res, outpath):
 
     # plot feature importance ------------------------------------------------------------------------------------------
     predictors_pdp = predictors.copy()
-    predictors_pdp.append(("ndvi", "lst"))  # tuple for 2-way pdp between ndvi and lst
-    predictors_pdp.append(("coarsecci", "lst"))  # tuple for 2-way pdp between coarse-scale sm and lst
 
     fig, axs = plt.subplots(1,1, figsize=(4,4))
 

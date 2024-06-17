@@ -9,13 +9,13 @@ import joblib
 from joblib import Parallel, delayed
 from pathlib import Path
 import traceback
-from cci_downscaling.utils import get_time, print_time, log_ancillary_data
+from cci_downscaling.utils import get_time, print_time
 
 # datapath
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/v21_po_lst')
+outpath = Path('../../results/v21_po')
 outpath.mkdir(parents=True, exist_ok=True)
 
 # bounding box for cropping
@@ -34,10 +34,10 @@ lat_025, lon_025 = reader.get_coords_range(bbox, 0.25)
 lat_125, lon_125 = reader.get_coords_range(bbox, 1.25)
 
 
-predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
+predictors = ["ndvi", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 
 
-def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
+def downscale_sm(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
 
     try:
         if spatial_res == "high_res":
@@ -50,11 +50,9 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
             ndvi_ts = ndvi_xr.isel(time=t).to_series()
 
         sm_2downscale_daily = sm_xr_2downscale.isel(time=t)
-        lst_ts = lst_xr.isel(time=t).to_series()
 
         tmp_df = pd.DataFrame({
             "ndvi": ndvi_ts,
-            "lst": lst_ts,
             "elevation": dem_xr.to_series(),
             "clay": soil_xr["clay"].to_series(),
             "sand": soil_xr["sand"].to_series(),
@@ -163,12 +161,6 @@ def downscale_C2M():
     filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
 
-    lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
-    filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
-    lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
-
-    log_ancillary_data(lst_dataset, outpath)
-
     crop = True
     if crop:
         # ----- crop to bounding box -----
@@ -178,33 +170,27 @@ def downscale_C2M():
         soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
         ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
-        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
         # -------------------------------
 
     # interpolate datasets to exact coordinates
     ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
-    lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
     lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
     soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
     dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
     sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
     sm_xr_125 = sm_xr_125.interp(lat=lat_125, lon=lon_125)
 
-    lst_xr = lst_xr["lst"]
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
-    # temporal masking NDVI and LST - to match CCI-SM temporal coverage
-    tmin = max(sm_xr_025.time[0].values, ndvi_xr.time[0].values, lst_xr.time[0].values)
-    tmax = min(sm_xr_025.time[-1].values, ndvi_xr.time[-1].values, lst_xr.time[-1].values)
+    # temporal masking NDVI - to match CCI-SM temporal coverage
+    tmin = max(sm_xr_025.time[0].values, ndvi_xr.time[0].values)
+    tmax = min(sm_xr_025.time[-1].values, ndvi_xr.time[-1].values)
     ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
-    lst_xr = lst_xr.loc[dict(time=slice(tmin, tmax))]
     sm_xr_025 = sm_xr_025.loc[dict(time=slice(tmin, tmax))]
     sm_xr_125 = sm_xr_125.loc[dict(time=slice(tmin, tmax))]
 
     # coarsen predictors for training and deployment of the model
-    lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
     ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
-    lst_xr_025 = preprocess.coarsen_by_factor_5(lst_xr_005)
     ndvi_xr_025 = preprocess.coarsen_by_factor_5(ndvi_xr_005)
     lc_xr_025 = preprocess.coarsen_by_factor_5(lc_xr)
     soil_xr_025 = preprocess.coarsen_by_factor_5(soil_xr)
@@ -214,7 +200,7 @@ def downscale_C2M():
 
     if train:
         # train the RF model, and save it for future use
-        ML_downscaling_esaccism.extract_training_data(ndvi_xr_025, lst_xr_025,
+        ML_downscaling_esaccism.extract_training_data(ndvi_xr_025,
                                                       dem_xr_025, soil_xr_025, lc_xr_025,
                                                       sm_xr_025, sm_xr_125,
                                                       spatial_resolution, outpath)
@@ -234,7 +220,7 @@ def downscale_C2M():
     # parallel processing - downscaling to 0.05°
     all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
-        (delayed(downscale_sm)(rf_regr, ndvi_xr_005, lst_xr_005, lc_xr, soil_xr, dem_xr, sm_xr_005,
+        (delayed(downscale_sm)(rf_regr, ndvi_xr_005, lc_xr, soil_xr, dem_xr, sm_xr_005,
                                sm_xr_025["sm"].isel(time=t), t, "medium_res") for t in all_timestamps)
 
     print_time(t_downscale, 'downscale_sm', outpath)
@@ -257,12 +243,6 @@ def downscale_M2H():
     filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
 
-    lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
-    filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
-    lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
-
-    log_ancillary_data(lst_dataset, outpath)
-
     crop = True
     if crop:
         # ----- crop to bounding box -----
@@ -271,34 +251,29 @@ def downscale_M2H():
         soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
         ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
-        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
         # -------------------------------
 
     # interpolate datasets to exact coordinates
     ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
-    lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
     lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
     soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
     dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
     sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
 
-    lst_xr = lst_xr["lst"]
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
-    # temporal masking NDVI and LST - to match CCI-SM temporal coverage
-    tmin = max(sm_xr_005.time[0].values, ndvi_xr.time[0].values, lst_xr.time[0].values)
-    tmax = min(sm_xr_005.time[-1].values, ndvi_xr.time[-1].values, lst_xr.time[-1].values)
+    # temporal masking NDVI - to match CCI-SM temporal coverage
+    tmin = max(sm_xr_005.time[0].values, ndvi_xr.time[0].values)
+    tmax = min(sm_xr_005.time[-1].values, ndvi_xr.time[-1].values)
     ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
-    lst_xr = lst_xr.loc[dict(time=slice(tmin, tmax))]
     sm_xr_025 = sm_xr_025.loc[dict(time=slice(tmin, tmax))]
     sm_xr_005 = sm_xr_005.loc[dict(time=slice(tmin, tmax))]
 
     # coarsen predictors for training and deployment of the model
-    lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
     ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
 
     # train the RF model, and save it for future use
-    ML_downscaling_esaccism.extract_training_data(ndvi_xr_005, lst_xr_005,
+    ML_downscaling_esaccism.extract_training_data(ndvi_xr_005,
                                                   dem_xr, soil_xr, lc_xr,
                                                   sm_xr_005, sm_xr_025,
                                                   spatial_resolution, outpath)
@@ -330,7 +305,7 @@ def downscale_M2H():
 
     all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
-        (delayed(downscale_sm)(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_001,
+        (delayed(downscale_sm)(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_001,
                                sm_xr_005.isel(time=t), t, "high_res") for t in all_timestamps)
 
 

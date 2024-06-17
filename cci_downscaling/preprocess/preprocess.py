@@ -29,14 +29,13 @@ def temporal_masking(to_mask, reference):
     return cropped
 
 
-def upscaling_predictors(xr1, xr2, xr3, xr4, xr5, xr_ref):
+def upscaling_predictors(xr1, xr2, xr3, xr4, xr_ref):
     xr1 = upscale(xr1, xr_ref)
     xr2 = upscale(xr2, xr_ref)
     xr3 = upscale(xr3, xr_ref)
     xr4 = upscale(xr4, xr_ref)
-    xr5 = upscale(xr5, xr_ref)
 
-    return xr1, xr2, xr3, xr4, xr5
+    return xr1, xr2, xr3, xr4
 
 
 def upscale(to_upscale, ref, kwargs=None):

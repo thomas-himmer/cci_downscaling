@@ -199,16 +199,6 @@ def add_time_dim_ndvi(xda):
     return xda
 
 
-def add_time_dim_lst(xda):
-    """Add time dimension from filename when using open_mfdataset."""
-    file_path = Path(xda.encoding["source"])
-    file_name = file_path.stem
-    dt = pd.to_datetime(file_name)
-
-    xda = xda.expand_dims(time=[dt])
-    return xda
-
-
 # TODO: get daily mean LST !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 def preprocess_lst():
     lstpath = os.path.join(rsroot.r, "Datapool", "EUM_DC", "01_raw", "datasets", "vegetation_drought", "LST")
