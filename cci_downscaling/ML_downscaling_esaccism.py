@@ -227,22 +227,30 @@ def train_downscaling_models(spatial_res, outpath):
     plt.savefig(output_dir / "permutation_importance", dpi=350)
     plt.close()
 
-
     # plot feature importance ------------------------------------------------------------------------------------------
-    predictors[-1]="coarse_sm"
     predictors_pdp = predictors.copy()
+    predictors_pdp.append(("ndvi", "lst"))  # tuple for 2-way pdp between ndvi and lst
+    predictors_pdp.append(("coarsecci", "lst"))  # tuple for 2-way pdp between coarse-scale sm and lst
 
     fig, axs = plt.subplots(1,1, figsize=(4,4))
-    pd.Series(rf_regr.feature_importances_, index=rf_regr.feature_names_in_).sort_values(ascending=True).plot(kind="barh", color="tomato")
+
+    pd.Series(
+        rf_regr.feature_importances_,
+        index=rf_regr.feature_names_in_
+    ).sort_values(ascending=True).plot(kind="barh", color="tomato")
+
     plt.grid(ls=":",color="gray",alpha=.5)
     plt.tight_layout()
     plt.savefig(output_dir / "feature_importance", dpi=350)
     plt.close()
 
-
     # plot partial dependences -----------------------------------------------------------------------------------------
-    fig, axs = plt.subplots(figsize=(12, 6))
-    display = PartialDependenceDisplay.from_estimator(rf_regr, X, predictors_pdp[:-1], line_kw={"color":"tomato"}, ax= axs, n_cols=4, percentiles=(0,1))
+    fig, axs = plt.subplots(figsize=(14, 10))
+    display = PartialDependenceDisplay.from_estimator(rf_regr, X, predictors_pdp,
+                                                      line_kw={"color":"tomato"},
+                                                      ax=axs,
+                                                      n_cols=4,
+                                                      percentiles=(0,1))
     plt.tight_layout()
     plt.savefig(output_dir / "partial_dependences", dpi=350)
     plt.close()
