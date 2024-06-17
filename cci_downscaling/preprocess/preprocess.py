@@ -74,7 +74,7 @@ def upscale_cci(ccism_cropped):
 
 
 def coarsen_by_factor_5(xr_dataset):
-    return xr_dataset.coarsen(lon=5, lat=5).mean()
+    return xr_dataset.coarsen(lon=5, lat=5, coord_func='min').mean()
 
 
 def get_daily_observations(dataset_xr):
