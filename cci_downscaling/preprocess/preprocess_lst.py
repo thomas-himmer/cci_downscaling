@@ -1,8 +1,12 @@
+import glob
+
 from esa_climate_toolbox.core import list_ecv_datasets
 from xcube.core.store import new_data_store
 from pathlib import Path
 import pandas as pd
 import xarray as xr
+
+from cci_downscaling import reader
 
 datapath = Path('../../../datasets/LST')
 
@@ -34,15 +38,15 @@ def load_subset_save_dataset():
     MODIS = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
     SLSTR = 'esacci.LST.day.L3C.LST.SLSTR.Sentinel-3A.SLSTRA.3-00.DAY'
 
-    dataset_id = SLSTR
-    time_range = ['2017-01-01', '2020-12-31']
+    dataset_id = MODIS
+    time_range = ['2015-01-01', '2018-12-31']
 
     bbox = {
-        'region': 'Po',
-        'min_lon': 6,
-        'max_lon': 12,
-        'min_lat': 43,
-        'max_lat': 47
+        'region': 'Spain',
+        'min_lon': -11,
+        'max_lon': 5,
+        'min_lat': 35,
+        'max_lat': 44
     }
 
     cube = subset_dataset(dataset_id, bbox, time_range)
@@ -58,9 +62,33 @@ def load_subset_save_dataset():
             print(e)
 
 
+def compute_day_night_flux():
+    region = 'Po'
+    dataset_id = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.'
+
+    filenames_lst_day = glob.glob(f"{datapath}/{dataset_id}DAY/{region}/*.nc")
+    filenames_lst_night = glob.glob(f"{datapath}/{dataset_id}NIGHT/{region}/*.nc")
+
+    lst_xr_day = xr.open_mfdataset(filenames_lst_day,
+                                   preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
+    lst_xr_night = xr.open_mfdataset(filenames_lst_night,
+                                     preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
+
+    lst_xr_flux = lst_xr_day - lst_xr_night
+
+    outpath = datapath / (dataset_id + 'FLUX') / region
+    outpath.mkdir(parents=True, exist_ok=True)
+
+    for date in lst_xr_flux.lst.time.values:
+        try:
+            lst_daily = lst_xr_flux.lst.sel(time=date).compute()
+            lst_daily.to_netcdf(outpath / f'{pd.to_datetime(date).strftime("%Y-%m-%d")}.nc')
+        except Exception as e:
+            print(e)
+
+
 def main():
-    # list_datasets()
-    load_subset_save_dataset()
+    compute_day_night_flux()
 
 
 if __name__ == '__main__':
