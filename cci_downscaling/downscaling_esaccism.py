@@ -254,7 +254,7 @@ def downscale_M2H():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'medium_res')
     dem_xr = reader.read_dem(datapath / 'CopDEM', 'medium_res')
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
+    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
 
     lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
@@ -336,5 +336,5 @@ def downscale_M2H():
 
 if __name__ == "__main__":
     t_program = get_time()
-    downscale_M2H()
-    print_time(t_program, 'downscale_M2H', outpath)
+    downscale_C2M()
+    print_time(t_program, 'downscale_C2M', outpath)

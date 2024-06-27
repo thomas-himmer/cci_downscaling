@@ -145,9 +145,9 @@ def read_lc(clc_path, spatial_res):
 
 def read_soil_properties(soilgrids_path, spatial_res):
 
-    clay = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/clay_{spatial_res}.nc'))['Band1']
-    sand = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/sand_{spatial_res}.nc'))['Band1']
-    oc = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/soc_{spatial_res}.nc'))['Band1']
+    clay = xr.open_dataset(Path(f'{soilgrids_path}/clay_{spatial_res}.nc'))['Band1']
+    sand = xr.open_dataset(Path(f'{soilgrids_path}/sand_{spatial_res}.nc'))['Band1']
+    oc = xr.open_dataset(Path(f'{soilgrids_path}/soc_{spatial_res}.nc'))['Band1']
 
     """
     clay = xr.where(clay>0, clay, np.nan)
