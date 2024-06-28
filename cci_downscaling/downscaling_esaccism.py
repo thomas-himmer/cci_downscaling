@@ -158,7 +158,7 @@ def downscale_C2M():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', spatial_resolution)
     dem_xr = reader.read_dem(datapath / 'CopDEM', spatial_resolution)
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
+    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
     ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
 
     crop = True
