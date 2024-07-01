@@ -1,6 +1,6 @@
 import glob
 import reader
-from cci_downscaling.preprocess import preprocess
+from preprocess import preprocess
 import ML_downscaling_esaccism
 import numpy as np
 import xarray as xr
@@ -9,7 +9,7 @@ import joblib
 from joblib import Parallel, delayed
 from pathlib import Path
 import traceback
-from cci_downscaling.utils import get_time, print_time
+from utils import get_time, print_time
 
 # datapath
 datapath = Path('../../datasets')
