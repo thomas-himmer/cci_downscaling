@@ -9,7 +9,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from pathlib import Path
-from cci_downscaling.utils import get_time, print_time
+from utils import get_time, print_time
 
 predictors = ["ndvi", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 target = ["sm"]
@@ -65,8 +65,7 @@ def extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr
             tmp_dem = dem_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1])
             tmp_soil = soil_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1])
 
-            tmp_ndvi = ndvi_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1],
-                                           time=training_period)
+            tmp_ndvi = ndvi_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
             tmp_ndvi = tmp_ndvi.chunk(chunks=len(tmp_ndvi))
 
             if len(tmp_ndvi.time) < 37:
@@ -184,7 +183,9 @@ def train_downscaling_models(spatial_res, outpath):
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RF_best_params.sav')
     rf_regr = RandomForestRegressor(criterion=rf_regr["criterion"], max_features=rf_regr["max_features"],
                                     min_samples_leaf=rf_regr["min_samples_leaf"],
-                                    min_samples_split=rf_regr["min_samples_split"], n_estimators=500, n_jobs=30)
+                                    min_samples_split=rf_regr["min_samples_split"],
+                                    n_estimators=rf_regr["n_estimators"],
+                                    n_jobs=30)
 
     # ------------------------------------------------------------------------------------------------------------------
     # train the RF model using all available data, and save them for later use
@@ -220,22 +221,28 @@ def train_downscaling_models(spatial_res, outpath):
     plt.savefig(output_dir / "permutation_importance", dpi=350)
     plt.close()
 
-
     # plot feature importance ------------------------------------------------------------------------------------------
-    predictors[-1]="coarse_sm"
     predictors_pdp = predictors.copy()
 
     fig, axs = plt.subplots(1,1, figsize=(4,4))
-    pd.Series(rf_regr.feature_importances_, index=rf_regr.feature_names_in_).sort_values(ascending=True).plot(kind="barh", color="tomato")
+
+    pd.Series(
+        rf_regr.feature_importances_,
+        index=rf_regr.feature_names_in_
+    ).sort_values(ascending=True).plot(kind="barh", color="tomato")
+
     plt.grid(ls=":",color="gray",alpha=.5)
     plt.tight_layout()
     plt.savefig(output_dir / "feature_importance", dpi=350)
     plt.close()
 
-
     # plot partial dependences -----------------------------------------------------------------------------------------
-    fig, axs = plt.subplots(figsize=(12, 6))
-    display = PartialDependenceDisplay.from_estimator(rf_regr, X, predictors_pdp[:-1], line_kw={"color":"tomato"}, ax= axs, n_cols=4, percentiles=(0,1))
+    fig, axs = plt.subplots(figsize=(14, 10))
+    display = PartialDependenceDisplay.from_estimator(rf_regr, X, predictors_pdp,
+                                                      line_kw={"color":"tomato"},
+                                                      ax=axs,
+                                                      n_cols=4,
+                                                      percentiles=(0,1))
     plt.tight_layout()
     plt.savefig(output_dir / "partial_dependences", dpi=350)
     plt.close()

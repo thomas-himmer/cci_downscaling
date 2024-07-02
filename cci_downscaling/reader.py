@@ -4,8 +4,7 @@ import xarray as xr
 import os
 import numpy as np
 import glob
-import rsroot
-from cci_downscaling.preprocess import preprocess
+from preprocess import preprocess
 from pathlib import Path
 
 
@@ -145,9 +144,9 @@ def read_lc(clc_path, spatial_res):
 
 def read_soil_properties(soilgrids_path, spatial_res):
 
-    clay = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/clay_{spatial_res}.nc'))['Band1']
-    sand = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/sand_{spatial_res}.nc'))['Band1']
-    oc = xr.open_dataset(Path(f'{soilgrids_path}/NEW/FINAL/soc_{spatial_res}.nc'))['Band1']
+    clay = xr.open_dataset(Path(f'{soilgrids_path}/clay_{spatial_res}.nc'))['Band1']
+    sand = xr.open_dataset(Path(f'{soilgrids_path}/sand_{spatial_res}.nc'))['Band1']
+    oc = xr.open_dataset(Path(f'{soilgrids_path}/soc_{spatial_res}.nc'))['Band1']
 
     """
     clay = xr.where(clay>0, clay, np.nan)
@@ -186,7 +185,7 @@ def round_coords(data_xr):
     return data_xr
 
 
-def add_time_dim(xda):
+def add_time_dim_ndvi(xda):
     """Add time dimension from filename when using open_mfdataset."""
     file_path = Path(xda.encoding["source"])
     file_name = file_path.stem

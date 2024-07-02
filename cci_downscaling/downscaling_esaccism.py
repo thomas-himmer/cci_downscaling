@@ -1,6 +1,6 @@
 import glob
 import reader
-from cci_downscaling.preprocess import preprocess
+from preprocess import preprocess
 import ML_downscaling_esaccism
 import numpy as np
 import xarray as xr
@@ -9,17 +9,18 @@ import joblib
 from joblib import Parallel, delayed
 from pathlib import Path
 import traceback
-from cci_downscaling.utils import get_time, print_time
+from utils import get_time, print_time
 
 # datapath
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/v17_po')
+outpath = Path('../../results/v21_po')
 outpath.mkdir(parents=True, exist_ok=True)
 
 # bounding box for cropping
 bbox = {
+        'region': 'Po',
         'min_lon': 6,
         'max_lon': 12,
         'min_lat': 43,
@@ -40,15 +41,15 @@ def downscale_sm(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_
 
     try:
         if spatial_res == "high_res":
-            sm_2downscale_daily = sm_xr_2downscale.isel(time=t)
             ndvi_xr_subset = ndvi_xr.sel(
                 time=slice(sm_xr_2downscale.isel(time=t).time.values - np.timedelta64(15, "D"),
                            sm_xr_2downscale.isel(time=t).time.values + np.timedelta64(15, "D")))
-            ndvi_ts = ndvi_xr_subset.mean("time")["ndvi"].to_series()
+            ndvi_ts = ndvi_xr_subset.mean("time").to_series()
 
         else:
-            sm_2downscale_daily = sm_xr_2downscale.isel(time=t)
             ndvi_ts = ndvi_xr.isel(time=t).to_series()
+
+        sm_2downscale_daily = sm_xr_2downscale.isel(time=t)
 
         tmp_df = pd.DataFrame({
             "ndvi": ndvi_ts,
@@ -150,21 +151,21 @@ def downscale_C2M():
     # 1.1) training model -------------------------------------------------------------------------------------------- #
     spatial_resolution = "medium_res"
 
-    cci025_xr = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
-    cci125_xr = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled_coarse.nc').sortby('lat')
+    sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
+    sm_xr_125 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled_coarse.nc').sortby('lat')
 
     lc_xr = reader.read_lc(datapath / 'CLC' / 'europe', spatial_resolution)
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', spatial_resolution)
     dem_xr = reader.read_dem(datapath / 'CopDEM', spatial_resolution)
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
-    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
+    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
+    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
 
     crop = True
     if crop:
         # ----- crop to bounding box -----
-        cci025_xr = preprocess.spatial_masking_to_bbox(cci025_xr, bbox)
-        cci125_xr = preprocess.spatial_masking_to_bbox(cci125_xr, bbox)
+        sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
+        sm_xr_125 = preprocess.spatial_masking_to_bbox(sm_xr_125, bbox)
         lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
         soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
@@ -172,34 +173,37 @@ def downscale_C2M():
         # -------------------------------
 
     # interpolate datasets to exact coordinates
+    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
     lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
     soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
     dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
-    ndvi_xr = ndvi_xr.interp(lat=lat_005, lon=lon_005)
-    cci025_xr = cci025_xr.interp(lat=lat_025, lon=lon_025)
-    cci125_xr = cci125_xr.interp(lat=lat_125, lon=lon_125)
+    sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
+    sm_xr_125 = sm_xr_125.interp(lat=lat_125, lon=lon_125)
 
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
     # temporal masking NDVI - to match CCI-SM temporal coverage
-    tmin = max(cci025_xr.time[0].values, ndvi_xr.time[0].values)
-    tmax = min(cci025_xr.time[-1].values, ndvi_xr.time[-1].values)
+    tmin = max(sm_xr_025.time[0].values, ndvi_xr.time[0].values)
+    tmax = min(sm_xr_025.time[-1].values, ndvi_xr.time[-1].values)
     ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
-    cci025_xr = cci025_xr.loc[dict(time=slice(tmin, tmax))]
-    cci125_xr = cci125_xr.loc[dict(time=slice(tmin, tmax))]
+    sm_xr_025 = sm_xr_025.loc[dict(time=slice(tmin, tmax))]
+    sm_xr_125 = sm_xr_125.loc[dict(time=slice(tmin, tmax))]
+
+    # coarsen predictors for training and deployment of the model
+    ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
+    ndvi_xr_025 = preprocess.coarsen_by_factor_5(ndvi_xr_005)
+    lc_xr_025 = preprocess.coarsen_by_factor_5(lc_xr)
+    soil_xr_025 = preprocess.coarsen_by_factor_5(soil_xr)
+    dem_xr_025 = preprocess.coarsen_by_factor_5(dem_xr)
 
     train = True
 
     if train:
-
-        # resample predictors to CCI SM spatial resolution, and upscale CCI SM of a 5x factor
-        ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr, lc_resampled_xr = preprocess.upscaling_predictors(
-            ndvi_xr, dem_xr, soil_xr, lc_xr, cci025_xr)  # now all predictors have a resolution of 0.25°
-
         # train the RF model, and save it for future use
-        ML_downscaling_esaccism.extract_training_data(ndvi_resampled_xr, dem_resampled_xr, soil_resampled_xr,
-                                                               lc_resampled_xr,
-                                                               cci025_xr, cci125_xr, spatial_resolution, outpath)
+        ML_downscaling_esaccism.extract_training_data(ndvi_xr_025,
+                                                      dem_xr_025, soil_xr_025, lc_xr_025,
+                                                      sm_xr_025, sm_xr_125,
+                                                      spatial_resolution, outpath)
 
         ML_downscaling_esaccism.train_downscaling_models(spatial_resolution, outpath)
 
@@ -208,16 +212,16 @@ def downscale_C2M():
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_resolution / 'RFregressor.sav')
 
-    cci_resampled_xr = preprocess.resample_to_higher_res(dem_xr, cci025_xr, "soil_moisture", spatial_resolution)
-    cci_resampled_xr = cci_resampled_xr["sm"]
+    sm_xr_005 = sm_xr_025.interp(lat=lat_005, lon=lon_005)
+    sm_xr_005 = sm_xr_005["sm"]
 
     t_downscale = get_time()
 
     # parallel processing - downscaling to 0.05°
-    all_timestamps = range(len(cci_resampled_xr.time))
+    all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
-        (delayed(downscale_sm)(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, cci_resampled_xr,
-                               cci025_xr["sm"].isel(time=t), t, "medium_res") for t in all_timestamps)
+        (delayed(downscale_sm)(rf_regr, ndvi_xr_005, lc_xr, soil_xr, dem_xr, sm_xr_005,
+                               sm_xr_025["sm"].isel(time=t), t, "medium_res") for t in all_timestamps)
 
     print_time(t_downscale, 'downscale_sm', outpath)
 
@@ -227,22 +231,22 @@ def downscale_M2H():
     # 2.1) training the model ---------------------------------------------------------------------------------------- #
     spatial_resolution = "high_res"
 
-    cci025_xr = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
+    sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
 
-    cci005_xr = reader.read_cci005_sm(outpath / 'datasets' / 'medium_res')
-    cci005_xr = cci005_xr["sm_medium_res"]
+    sm_xr_005 = reader.read_cci005_sm(outpath / 'datasets' / 'medium_res').sortby('time')
+    sm_xr_005 = sm_xr_005["sm_medium_res"]
 
     lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), "medium_res")
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'medium_res')
     dem_xr = reader.read_dem(datapath / 'CopDEM', 'medium_res')
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
-    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
+    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
+    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
 
     crop = True
     if crop:
         # ----- crop to bounding box -----
-        cci025_xr = preprocess.spatial_masking_to_bbox(cci025_xr, bbox)
+        sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
         lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
         soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
@@ -250,24 +254,29 @@ def downscale_M2H():
         # -------------------------------
 
     # interpolate datasets to exact coordinates
+    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
     lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
     soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
     dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
-    ndvi_xr = ndvi_xr.interp(lat=lat_005, lon=lon_005)
-    cci025_xr = cci025_xr.interp(lat=lat_025, lon=lon_025)
+    sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
 
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
     # temporal masking NDVI - to match CCI-SM temporal coverage
-    tmin = max(cci005_xr.time[0].values, ndvi_xr.time[0].values)
-    tmax = min(cci005_xr.time[-1].values, ndvi_xr.time[-1].values)
+    tmin = max(sm_xr_005.time[0].values, ndvi_xr.time[0].values)
+    tmax = min(sm_xr_005.time[-1].values, ndvi_xr.time[-1].values)
     ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
-    cci025_xr = cci025_xr.loc[dict(time=slice(tmin, tmax))]
-    cci005_xr = cci005_xr.loc[dict(time=slice(tmin, tmax))]
+    sm_xr_025 = sm_xr_025.loc[dict(time=slice(tmin, tmax))]
+    sm_xr_005 = sm_xr_005.loc[dict(time=slice(tmin, tmax))]
+
+    # coarsen predictors for training and deployment of the model
+    ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
 
     # train the RF model, and save it for future use
-    ML_downscaling_esaccism.extract_training_data(ndvi_xr, dem_xr, soil_xr, lc_xr,
-                                                           cci005_xr, cci025_xr, spatial_resolution, outpath)
+    ML_downscaling_esaccism.extract_training_data(ndvi_xr_005,
+                                                  dem_xr, soil_xr, lc_xr,
+                                                  sm_xr_005, sm_xr_025,
+                                                  spatial_resolution, outpath)
 
     ML_downscaling_esaccism.train_downscaling_models(spatial_resolution, outpath)
 
@@ -277,37 +286,27 @@ def downscale_M2H():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'high_res')
     dem_xr = reader.read_dem(datapath / 'CopDEM', 'high_res')
 
-    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim, concat_dim="time", combine="nested")
-
     crop = True
     if crop:
         # ----- crop to bounding box -----
         lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
         soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
         dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
-        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
         # -------------------------------
 
     lc_xr = lc_xr.interp(lat=lat_001, lon=lon_001)
     soil_xr = soil_xr.interp(lat=lat_001, lon=lon_001)
     dem_xr = dem_xr.interp(lat=lat_001, lon=lon_001)
-    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
 
-    # temporal masking - it only interests NDVI and CCI-SM
-    tmin = max(cci005_xr.time[0].values, ndvi_xr.time[0].values)
-    tmax = min(cci005_xr.time[-1].values, ndvi_xr.time[-1].values)
-    ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
-    cci005_xr = cci005_xr.loc[dict(time=slice(tmin, tmax))]
-
-    cci_resampled_xr = preprocess.resample_to_higher_res(dem_xr, cci005_xr, "cci",
-                                                           "high_res")  # why here cci and in C2M "soil_moisture"?
+    sm_xr_001 = sm_xr_005.interp(lat=lat_001, lon=lon_001)
+    # smooth sm_xr_001 here? See preprocess.resample_to_higher_res.
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / 'high_res' / 'RFregressor.sav')
 
-    all_timestamps = range(len(cci005_xr.time))
+    all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
-        (delayed(downscale_sm)(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, cci_resampled_xr,
-                               cci005_xr.isel(time=t), t, "high_res") for t in all_timestamps)
+        (delayed(downscale_sm)(rf_regr, ndvi_xr, lc_xr, soil_xr, dem_xr, sm_xr_001,
+                               sm_xr_005.isel(time=t), t, "high_res") for t in all_timestamps)
 
 
 if __name__ == "__main__":

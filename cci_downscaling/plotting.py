@@ -9,7 +9,7 @@ import cartopy.crs as ccrs
 import pandas as pd
 import xarray as xr
 from pathlib import Path
-from cci_downscaling.preprocess import preprocess
+from preprocess import preprocess
 
 datapath = os.path.join("../../..", "datasets")
 
@@ -18,7 +18,7 @@ def plot(data_xr, output_dir, filename, sup_title, title=None):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
     cbar_kwargs = {'label': '', 'orientation': 'horizontal', 'shrink': 0.65, 'aspect': 30, 'pad': 0.12}
-    cmap = mpl.colormaps.get_cmap('viridis_r')  # cmap.set_bad(color='black')
+    cmap = mpl.colormaps.get_cmap('plasma_r')  # cmap.set_bad(color='black')
 
     data_xr.plot(ax=ax, transform=ccrs.PlateCarree(), cbar_kwargs=cbar_kwargs, cmap=cmap)
 
@@ -47,7 +47,7 @@ def plot(data_xr, output_dir, filename, sup_title, title=None):
 
 def plot_daily(data_dir, output_dir, col_name, sup_title, file_name=None, time_index=-1):
     if file_name:
-        data = xr.open_dataset(data_dir / f'{file_name}.nc')
+        data = xr.open_dataset(data_dir / file_name)
     else:
         filenames = glob.glob(str(data_dir) + "/*.nc")
         data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")
@@ -72,7 +72,7 @@ def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
 
 
 def plot_sm_results():
-    version_dir = '../../results/v15_test'
+    version_dir = '../../results/v18_po_lst'
     spatial_res = 'medium_res'
     sup_title = f'ESA CCI SM (0.0{"1" if spatial_res == "high_res" else "5"}°)'
     data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
@@ -81,7 +81,9 @@ def plot_sm_results():
     if daily:
         output_dir = Path(f'{version_dir}/plots/daily/{spatial_res}')
         output_dir.mkdir(parents=True, exist_ok=True)
-        for day in ['2014-01-16', '2014-06-16', '2022-01-16', '2022-06-16']:
+        filenames = sorted(os.listdir(data_dir))
+        days = filenames[:3] + filenames[-3:]
+        for day in days:
             plot_daily(data_dir, output_dir, f'sm_{spatial_res}', sup_title, file_name=day)
 
     annual = True

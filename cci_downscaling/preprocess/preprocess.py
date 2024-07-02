@@ -4,7 +4,6 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import rsroot
 import xarray as xr
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import MinMaxScaler
@@ -72,9 +71,8 @@ def upscale_cci(ccism_cropped):
     return cci_rolling
 
 
-def coarsen_cci(ccism_cropped):
-    cci_coarse = ccism_cropped.coarsen(lon=5, lat=5).mean()
-    return cci_coarse
+def coarsen_by_factor_5(xr_dataset):
+    return xr_dataset.coarsen(lon=5, lat=5, coord_func='min').mean()
 
 
 def get_daily_observations(dataset_xr):
