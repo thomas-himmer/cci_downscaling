@@ -233,7 +233,7 @@ def downscale_M2H():
 
     sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
 
-    sm_xr_005 = reader.read_cci005_sm(outpath / 'datasets' / 'medium_res')
+    sm_xr_005 = reader.read_cci005_sm(outpath / 'datasets' / 'medium_res').sortby('time')
     sm_xr_005 = sm_xr_005["sm_medium_res"]
 
     lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), "medium_res")
