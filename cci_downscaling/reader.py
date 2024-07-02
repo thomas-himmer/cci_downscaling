@@ -4,8 +4,7 @@ import xarray as xr
 import os
 import numpy as np
 import glob
-import rsroot
-from cci_downscaling.preprocess import preprocess
+from preprocess import preprocess
 from pathlib import Path
 
 

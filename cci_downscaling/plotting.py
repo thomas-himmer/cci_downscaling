@@ -9,7 +9,7 @@ import cartopy.crs as ccrs
 import pandas as pd
 import xarray as xr
 from pathlib import Path
-from cci_downscaling.preprocess import preprocess
+from preprocess import preprocess
 
 datapath = os.path.join("../../..", "datasets")
 

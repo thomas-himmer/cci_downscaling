@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import xarray as xr
 import numpy as np
-from cci_downscaling.preprocess import preprocess
+import preprocess
 
 datapath = os.path.join("../../..", "datasets")
 
