@@ -27,6 +27,18 @@ The code relies on the following Python libraries:
   <a href="https://matplotlib.org"><img src="https://img.shields.io/badge/Matplotlib%20-%2314354C.svg?&style=for-the-badge&logo=matplotlib&logoColor=blue"/></a>
 </p>
 
+## Installation
+Clone the repository, then use a package manager like conda or mamba (recommendation: [Miniforge](https://github.com/conda-forge/miniforge)) to install the required dependencies with the provided platform-specific environment file:
+
+For Windows:
+```bash
+mamba env create -f environment_windows.yml
+```
+For Linux:
+```bash
+mamba env create -f environment_linux.yml
+```
+
 ## License
 Copyright 2024 TU Wien, Department of Geodesy and Geoinformation
 
