@@ -39,6 +39,15 @@ For Linux:
 mamba env create -f environment_linux.yml
 ```
 
+___
+<details>
+  <summary>Common setup hurdles and how to fix them</summary>
+  <p>
+    <mark>AttributeError: module 'numpy' has no attribute 'int'.</mark> when fitting the optimizer in <mark>hp_opt_rf.fit(X, Y_r)</mark> => replace all occurences of "np.int" with "int" in <mark>~/miniforge3/envs/cci_downscaling/lib/python3.1/site-packages/skopt/space/transformers.py</mark> (see https://github.com/scikit-optimize/scikit-optimize/issues/1200)
+  </p>
+  
+</details>
+
 ## License
 Copyright 2024 TU Wien, Department of Geodesy and Geoinformation
 
