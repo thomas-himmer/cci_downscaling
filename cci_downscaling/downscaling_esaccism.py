@@ -1,4 +1,3 @@
-import glob
 import reader
 from preprocess import preprocess
 import ML_downscaling_esaccism
@@ -158,8 +157,7 @@ def downscale_C2M():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', spatial_resolution)
     dem_xr = reader.read_dem(datapath / 'CopDEM', spatial_resolution)
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
-    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
+    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / 'NDVI_Copernicus_1km_ts_interp_noext.nc')
 
     crop = True
     if crop:
@@ -240,8 +238,7 @@ def downscale_M2H():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'medium_res')
     dem_xr = reader.read_dem(datapath / 'CopDEM', 'medium_res')
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
-    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
+    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / 'NDVI_Copernicus_1km_ts_interp_noext.nc')
 
     crop = True
     if crop:
