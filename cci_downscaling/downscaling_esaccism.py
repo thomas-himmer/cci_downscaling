@@ -44,7 +44,7 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
             ndvi_xr_subset = ndvi_xr.sel(
                 time=slice(sm_xr_2downscale.isel(time=t).time.values - np.timedelta64(15, "D"),
                            sm_xr_2downscale.isel(time=t).time.values + np.timedelta64(15, "D")))
-            ndvi_ts = ndvi_xr_subset.mean("time")["ndvi"].to_series()
+            ndvi_ts = ndvi_xr_subset.mean("time").to_series()
 
         else:
             ndvi_ts = ndvi_xr.isel(time=t).to_series()
