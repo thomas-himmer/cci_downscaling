@@ -328,10 +328,14 @@ def downscale_M2H():
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / 'high_res' / 'RFregressor.sav')
 
+    t_downscale = get_time()
+
     all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
         (delayed(downscale_sm)(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_001,
                                sm_xr_005.isel(time=t), t, "high_res") for t in all_timestamps)
+
+    print_time(t_downscale, 'downscale_sm', outpath)
 
 
 if __name__ == "__main__":
