@@ -160,13 +160,14 @@ def downscale_C2M():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', spatial_resolution)
     dem_xr = reader.read_dem(datapath / 'CopDEM', spatial_resolution)
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km/*.nc')
-    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
+    ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
+    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
 
     lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
     filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
 
+    log_ancillary_data(ndvi_dataset, outpath)
     log_ancillary_data(lst_dataset, outpath)
 
     crop = True
@@ -254,13 +255,14 @@ def downscale_M2H():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'medium_res')
     dem_xr = reader.read_dem(datapath / 'CopDEM', 'medium_res')
 
-    filenames_cop = glob.glob(f'{datapath}/NDVI/NDVI_Copernicus_1km/*.nc')
-    ndvi_xr = xr.open_mfdataset(filenames_cop, preprocess=reader.add_time_dim_ndvi, concat_dim="time", combine="nested")
+    ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
+    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
 
     lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
     filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
 
+    log_ancillary_data(ndvi_dataset, outpath)
     log_ancillary_data(lst_dataset, outpath)
 
     crop = True
