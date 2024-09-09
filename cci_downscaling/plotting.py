@@ -14,7 +14,7 @@ from cci_downscaling.preprocess import preprocess
 datapath = os.path.join("../../..", "datasets")
 
 
-def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, cbar_reversed=False):
+def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, cbar_reversed=False, cbar_maxticks=True):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
     cbar_kwargs = {'label': '', 'orientation': 'horizontal', 'shrink': 0.65, 'aspect': 30, 'pad': 0.12}
@@ -28,7 +28,8 @@ def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, 
     cbar.ax.tick_params(labelsize=8)
     cbar.ax.set_title('Soil Moisture [$m^3m^{-3}$]' if cbar_title is None else cbar_title, fontsize=9)
     #cbar.locator = ticker.FixedLocator([0.22, 0.26, 0.30, 0.34, 0.38])
-    cbar.locator = ticker.MaxNLocator(nbins=5)
+    if cbar_maxticks:
+        cbar.locator = ticker.MaxNLocator(nbins=5)
     cbar.update_ticks()
 
     gls = ax.gridlines(draw_labels=True, color="grey", linewidth=0.5, alpha=0.5, linestyle='--')  # lat/lon labels
