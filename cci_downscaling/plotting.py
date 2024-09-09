@@ -14,17 +14,19 @@ from cci_downscaling.preprocess import preprocess
 datapath = os.path.join("../../..", "datasets")
 
 
-def plot(data_xr, output_dir, filename, sup_title, title=None):
+def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, cbar_reversed=False):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
     cbar_kwargs = {'label': '', 'orientation': 'horizontal', 'shrink': 0.65, 'aspect': 30, 'pad': 0.12}
-    cmap = mpl.colormaps.get_cmap('plasma_r')  # cmap.set_bad(color='black')
+    cmap = mpl.colormaps.get_cmap(f'inferno')  # cmap.set_bad(color='black')
+    if cbar_reversed:
+        cmap = cmap.reversed()
 
     data_xr.plot(ax=ax, transform=ccrs.PlateCarree(), cbar_kwargs=cbar_kwargs, cmap=cmap)
 
     cbar = ax.collections[-1].colorbar
     cbar.ax.tick_params(labelsize=8)
-    cbar.ax.set_title('Soil Moisture [$m^3m^{-3}$]', fontsize=9)
+    cbar.ax.set_title('Soil Moisture [$m^3m^{-3}$]' if cbar_title is None else cbar_title, fontsize=9)
     #cbar.locator = ticker.FixedLocator([0.22, 0.26, 0.30, 0.34, 0.38])
     cbar.locator = ticker.MaxNLocator(nbins=5)
     cbar.update_ticks()
@@ -39,8 +41,9 @@ def plot(data_xr, output_dir, filename, sup_title, title=None):
     gls.ylabel_style = {'size': 8}
 
     ax.coastlines(linewidth=0.7)
-    ax.set_title(filename if title is None else title, fontsize=10)
-    fig.suptitle(sup_title, fontsize=11, fontweight='bold')
+    ax.set_title(filename if title is None else title, fontsize=10, fontweight='bold' if sup_title is None else 'normal')
+    if sup_title is not None:
+        fig.suptitle(sup_title, fontsize=11, fontweight='bold')
     fig.tight_layout()
     fig.savefig(output_dir / f"{filename}.png", bbox_inches='tight', dpi=750)
 
@@ -54,7 +57,7 @@ def plot_daily(data_dir, output_dir, col_name, sup_title, file_name=None, time_i
 
     data_xr = data[col_name].isel(time=time_index)
 
-    plot(data_xr, output_dir, file_name, sup_title)
+    plot(data_xr, output_dir, file_name, sup_title, cbar_reversed=True)
 
 
 def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
@@ -68,7 +71,7 @@ def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
         data_xr = data[f'sm_{spatial_res}'].sel(time=year)
         year_str = pd.to_datetime(year).year
 
-        plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}')
+        plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}', cbar_reversed=True)
 
 
 def plot_sm_results():

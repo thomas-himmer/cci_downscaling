@@ -19,10 +19,16 @@ bbox = {
     }
 
 def plot_mean_lst(lst):
-    sup_title = f'ESA CCI LST (0.01°)'
     lst_mean = lst.mean(dim='time')
 
-    plot(lst_mean, output_dir, f"lst_mean_{bbox['region']}", sup_title, 'Mean LST: MODIS NIGHT')
+    min_year = lst.time.dt.year.min().values
+    max_year = lst.time.dt.year.max().values
+
+    plot(
+        lst_mean,
+        output_dir, f"lst_mean_{bbox['region']}",
+        None, f'MODIS (night) LST {min_year} - {max_year} mean', cbar_title='LST [K]'
+    )
 
 
 def plot_missing_data_heatmap(lst):
