@@ -4,7 +4,7 @@ import xarray as xr
 
 from cci_downscaling import reader
 from cci_downscaling.plotting import plot
-
+from cci_downscaling.preprocess import preprocess
 
 datapath = Path('../../../datasets')
 output_dir = Path(f'{datapath}/LST/plots')
@@ -44,6 +44,33 @@ def plot_coverage(lst, obs_time):
     )
 
 
+def plot_ndvi_correlation(lst_xr, obs_time):
+    ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
+    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
+
+    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
+
+    lat_001, lon_001 = reader.get_coords_range(bbox, 0.01)
+    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
+    lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
+
+    ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
+
+    # temporal masking NDVI to LST
+    tmin = max(ndvi_xr.time[0].values, lst_xr.time[0].values)
+    tmax = min(ndvi_xr.time[-1].values, lst_xr.time[-1].values)
+    ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
+
+    corr = xr.corr(lst_xr, ndvi_xr, dim='time')
+
+    plot(
+        corr,
+        output_dir, f"lst_ndvi_corr_{bbox['region']}_{obs_time}",
+        None, f'CORRELATION between MODIS ({obs_time}) LST and NDVI', cbar_title='Pearson correlation',
+        cbar_maxticks=False
+    )
+
+
 if __name__ == '__main__':
     lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.NIGHT'
     filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
@@ -52,6 +79,6 @@ if __name__ == '__main__':
     lst_xr = lst_xr.lst
     obs_time = lst_dataset.split('.')[-1].lower()
 
-
     plot_coverage(lst_xr, obs_time)
     plot_mean_lst(lst_xr, obs_time)
+    plot_ndvi_correlation(lst_xr, obs_time)
