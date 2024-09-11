@@ -14,11 +14,11 @@ from cci_downscaling.preprocess import preprocess
 datapath = os.path.join("../../..", "datasets")
 
 
-def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, cbar_reversed=False, cbar_maxticks=True):
+def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, cbar_reversed=False, cbar_maxticks=True, cmap='plasma'):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
     cbar_kwargs = {'label': '', 'orientation': 'horizontal', 'shrink': 0.65, 'aspect': 30, 'pad': 0.12}
-    cmap = mpl.colormaps.get_cmap(f'inferno')  # cmap.set_bad(color='black')
+    cmap = mpl.colormaps.get_cmap(cmap) if type(cmap) == 'string' else cmap  # cmap.set_bad(color='black')
     if cbar_reversed:
         cmap = cmap.reversed()
 
@@ -58,7 +58,7 @@ def plot_daily(data_dir, output_dir, col_name, sup_title, file_name=None, time_i
 
     data_xr = data[col_name].isel(time=time_index)
 
-    plot(data_xr, output_dir, file_name, sup_title, cbar_reversed=True)
+    plot(data_xr, output_dir, file_name, sup_title, cbar_reversed=True, cmap='plasma')
 
 
 def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
@@ -72,7 +72,7 @@ def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
         data_xr = data[f'sm_{spatial_res}'].sel(time=year)
         year_str = pd.to_datetime(year).year
 
-        plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}', cbar_reversed=True)
+        plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}', cbar_reversed=True, cmap='plasma')
 
 
 def plot_sm_results():

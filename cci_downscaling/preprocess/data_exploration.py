@@ -1,6 +1,7 @@
 import glob
 from pathlib import Path
 import xarray as xr
+import cmocean.cm as cmo
 
 from cci_downscaling import reader
 from cci_downscaling.plotting import plot
@@ -26,7 +27,8 @@ def plot_mean_lst(lst, obs_time):
     plot(
         lst_mean,
         output_dir, f"lst_mean_{bbox['region']}_{obs_time}",
-        None, f'MODIS ({obs_time}) LST {min_year} - {max_year} mean', cbar_title='LST [K]'
+        None, f'MODIS ({obs_time}) LST {min_year} - {max_year} mean', cbar_title='LST [K]',
+        cmap=cmo.balance if obs_time == 'flux' else cmo.thermal
     )
 
 
@@ -40,7 +42,8 @@ def plot_coverage(lst, obs_time):
         coverage,
         output_dir, f"lst_coverage_{bbox['region']}_{obs_time}",
         None, f'MODIS ({obs_time}) LST {min_year} - {max_year} DATA COVERAGE', cbar_title='DATA COVERAGE [%]',
-        cbar_maxticks=False
+        cbar_maxticks=False,
+        cmap='inferno'
     )
 
 
@@ -67,7 +70,8 @@ def plot_ndvi_correlation(lst_xr, obs_time):
         corr,
         output_dir, f"lst_ndvi_corr_{bbox['region']}_{obs_time}",
         None, f'CORRELATION between MODIS ({obs_time}) LST and NDVI', cbar_title='Pearson correlation',
-        cbar_maxticks=False
+        cbar_maxticks=False,
+        cmap='viridis'
     )
 
 
