@@ -32,6 +32,25 @@ def plot_mean_lst(lst, obs_time):
     )
 
 
+def plot_mean_ndvi():
+    ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
+    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
+
+    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
+
+    ndvi_mean = ndvi_xr["ndvi"].mean(dim='time')
+
+    min_year = ndvi_xr.time.dt.year.min().values
+    max_year = ndvi_xr.time.dt.year.max().values
+
+    plot(
+        ndvi_mean,
+        output_dir, f"ndvi_mean_{bbox['region']}",
+        None, f'Copernicus NDVI {min_year} - {max_year} mean', cbar_title='NDVI [-]',
+        cmap=cmo.algae
+    )
+
+
 def plot_coverage(lst, obs_time):
     coverage = lst.notnull().sum(dim='time') / len(lst.time) * 100
 
@@ -85,4 +104,5 @@ if __name__ == '__main__':
 
     plot_coverage(lst_xr, obs_time)
     plot_mean_lst(lst_xr, obs_time)
+    plot_mean_ndvi()
     plot_ndvi_correlation(lst_xr, obs_time)
