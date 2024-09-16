@@ -18,7 +18,7 @@ def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, 
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
     cbar_kwargs = {'label': '', 'orientation': 'horizontal', 'shrink': 0.65, 'aspect': 30, 'pad': 0.12}
-    cmap = mpl.colormaps.get_cmap(cmap) if type(cmap) == 'string' else cmap  # cmap.set_bad(color='black')
+    cmap = mpl.colormaps.get_cmap(cmap) if isinstance(cmap, str) else cmap  # cmap.set_bad(color='black')
     if cbar_reversed:
         cmap = cmap.reversed()
 
