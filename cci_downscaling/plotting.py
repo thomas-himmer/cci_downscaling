@@ -11,7 +11,7 @@ import xarray as xr
 from pathlib import Path
 from cci_downscaling.preprocess import preprocess
 
-datapath = os.path.join("../../..", "datasets")
+datapath = os.path.join("../..", "datasets")
 
 
 def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, cbar_reversed=False, cbar_maxticks=True, cmap='plasma'):
@@ -120,42 +120,49 @@ def plot_esa_cci_sm_mean():
 
 
 def plot_timeseries():
-    version_dir = '../../results/v13_po'
+    version_dir = '../../results/v27_po_only_lst_day'
     spatial_res = 'medium_res'
     data_dir = f'{version_dir}/datasets/{spatial_res}'
     filenames = glob.glob(data_dir + "/*.nc")
 
     cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
     cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
-    cci_sm = cci_sm.sel(time=cci_sm.time.dt.year >= 2014)
 
+    lat = 45
+    lon = 8
 
-    cci_sm_downscaled_ts = cci_sm_downscaled.sel(lat=45, lon=8, method='nearest')
-    cci_sm_ts = cci_sm.sel(lat=45, lon=8, method='nearest')
+    cci_sm_downscaled_ts = cci_sm_downscaled.sel(lat=lat, lon=lon, method='nearest')
+    cci_sm_ts = cci_sm.sel(lat=lat, lon=lon, method='nearest')
 
-    # Plotting
-    plt.figure(figsize=(10, 5))
+    # get overlapping period for both datasets
+    start_date = max(cci_sm_downscaled_ts.time[0], cci_sm_ts.time[0])
+    end_date = min(cci_sm_downscaled_ts.time[-1], cci_sm_ts.time[-1])
+    cci_sm_downscaled_ts = cci_sm_downscaled_ts.sel(time=slice(start_date, end_date))
+    cci_sm_ts = cci_sm_ts.sel(time=slice(start_date, end_date))
 
-    # Plotting the first time series
-    plt.plot(cci_sm_downscaled_ts.time, cci_sm_downscaled_ts[f'sm_{spatial_res}'], label='Time Series 1', color='blue')
+    fig, ax = plt.subplots()
 
-    # Plotting the second time series
-    plt.plot(cci_sm_ts.time, cci_sm_ts['sm'], label='Time Series 2', color='red')
+    # plot downscaled SM
+    plt.plot(
+        cci_sm_downscaled_ts.time, cci_sm_downscaled_ts[f'sm_{spatial_res}'],
+        label='0.01° SM' if spatial_res == 'high_res' else '0.05° SM', color='cornflowerblue', linewidth=0.6
+    )
+
+    # plot original SM
+    plt.plot(cci_sm_ts.time, cci_sm_ts['sm'], label='0.25° SM', color='mediumseagreen', linewidth=0.6)
 
     # Adding labels and title
     plt.xlabel('Time')
-    plt.ylabel('Value')
-    plt.title('Comparison of Two Time Series')
+    plt.xticks(rotation=45)
+    plt.ylabel('SM [m³/m³]')
+    plt.title(f"Downscaled vs Original ESA CCI SM ({version_dir.split('_', 1)[1]}, {lat}°N, {lon}°E)")
 
-    # Adding legend
     plt.legend()
-
-    # Display plot
     plt.grid(True)
-    plt.show()
 
-    output_dir = Path(f'{version_dir}/plots/ts')
-    plt.savefig(output_dir / f"test.png", bbox_inches='tight', dpi=750)
+    output_dir = Path(f'{version_dir}/plots/Timeseries')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_dir / f"ts_{spatial_res}.png", bbox_inches='tight', dpi=750)
 
 
 def plot_nc():
