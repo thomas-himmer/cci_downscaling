@@ -85,7 +85,7 @@ def plot_sm_results():
     if daily:
         output_dir = Path(f'{version_dir}/plots/daily/{spatial_res}')
         output_dir.mkdir(parents=True, exist_ok=True)
-        filenames = os.listdir(data_dir)
+        filenames = os.listdir(Path(f'{version_dir}/datasets/high_res'))
         days = filenames[:3] + filenames[-3:]
         for day in days:
             plot_daily(data_dir, output_dir, f'sm_{spatial_res}', sup_title, file_name=day)
