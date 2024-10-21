@@ -1,3 +1,4 @@
+import datetime
 import glob
 
 from esa_climate_toolbox.core import list_ecv_datasets
@@ -5,6 +6,7 @@ from xcube.core.store import new_data_store
 from pathlib import Path
 import pandas as pd
 import xarray as xr
+from osgeo import gdal
 
 from cci_downscaling import reader
 
@@ -85,6 +87,38 @@ def compute_day_night_flux():
             lst_daily.to_netcdf(outpath / f'{pd.to_datetime(date).strftime("%Y-%m-%d")}.nc')
         except Exception as e:
             print(e)
+
+
+def preprocess_gapfilled_lst():
+    bbox = {
+        'region': 'Ebro',
+        'min_lon': -6,
+        'max_lon': 3.5,
+        'min_lat': 40,
+        'max_lat': 44
+    }
+
+    inpath = datapath / 'gapfilled' / 'seamless_1km_global_daytime_LST_2020'
+    outpath = Path(str(inpath).replace('global', bbox['region']))
+    outpath.mkdir(parents=True, exist_ok=True)
+
+    filepaths = glob.glob(f"{inpath}/*.tif")
+
+    for filepath in filepaths:
+        filename = Path(filepath).stem
+        year, doy = filename[6:].split('_')
+        date = datetime.datetime(int(year), 1, 1) + datetime.timedelta(int(doy) - 1)
+        outputfile = outpath / f'{date.strftime("%Y-%m-%d")}.nc'
+
+        reprojected = gdal.Warp('', filepath, dstSRS="+proj=longlat +datum=WGS84 +no_defs")
+
+
+        ds = gdal.Translate(
+            outputfile, reprojected,
+            projWin=[bbox['min_lon'], bbox['max_lat'], bbox['max_lon'], bbox['min_lat']],
+            format='NetCDF'
+        )
+        del ds
 
 
 def main():
