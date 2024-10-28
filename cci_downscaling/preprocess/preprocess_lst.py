@@ -1,5 +1,6 @@
 import datetime
 import glob
+import os
 
 from esa_climate_toolbox.core import list_ecv_datasets
 from xcube.core.store import new_data_store
@@ -97,6 +98,8 @@ def preprocess_gapfilled_lst():
         'min_lat': 40,
         'max_lat': 44
     }
+    bb_coarse = (bbox['min_lon'] - 2, bbox['max_lat'] + 2, bbox['max_lon'] + 2, bbox['min_lat'] - 2)
+    bb_exact = (bbox['min_lon'], bbox['max_lat'], bbox['max_lon'], bbox['min_lat'])
 
     inpath = datapath / 'gapfilled' / 'seamless_1km_global_daytime_LST_2020'
     outpath = Path(str(inpath).replace('global', bbox['region']))
@@ -108,17 +111,30 @@ def preprocess_gapfilled_lst():
         filename = Path(filepath).stem
         year, doy = filename[6:].split('_')
         date = datetime.datetime(int(year), 1, 1) + datetime.timedelta(int(doy) - 1)
-        outputfile = outpath / f'{date.strftime("%Y-%m-%d")}.nc'
+        date_str = date.strftime("%Y-%m-%d")
 
-        reprojected = gdal.Warp('', filepath, dstSRS="+proj=longlat +datum=WGS84 +no_defs")
+        cropped = outpath / f'{date_str}_cropped.tif'
 
-
-        ds = gdal.Translate(
-            outputfile, reprojected,
-            projWin=[bbox['min_lon'], bbox['max_lat'], bbox['max_lon'], bbox['min_lat']],
-            format='NetCDF'
-        )
+        ds = gdal.Translate(cropped, filepath, projWin=bb_coarse, projWinSRS="+proj=longlat +datum=WGS84 +no_defs")
         del ds
+
+        warped = outpath / f'{date_str}_warped.tif'
+
+        ds = gdal.Warp(warped, cropped, dstSRS="+proj=longlat +datum=WGS84 +no_defs")
+        del ds
+
+        converted = outpath / f'{date_str}_converted.nc'
+
+        ds = gdal.Translate(converted, warped, projWin=bb_exact, format='NetCDF')
+        del ds
+
+        xr.open_dataset(converted).rename({'Band1': 'lst'}).to_netcdf(outpath / f'{date_str}.nc')
+
+        os.remove(cropped)
+        os.remove(warped)
+        os.remove(converted)
+
+        print(date_str)
 
 
 def main():
