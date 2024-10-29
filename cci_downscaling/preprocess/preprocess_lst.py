@@ -128,7 +128,11 @@ def preprocess_gapfilled_lst():
         ds = gdal.Translate(converted, warped, projWin=bb_exact, format='NetCDF')
         del ds
 
-        xr.open_dataset(converted).rename({'Band1': 'lst'}).to_netcdf(outpath / f'{date_str}.nc')
+        with xr.open_dataset(converted) as ds:
+            ds = ds.rename({'Band1': 'lst'})
+            ds['lst'] = ds['lst'] / 10 + 273.15  # adjust unit to kelvin (original data is in 0.1°C)
+            ds['lst'] = ds['lst'].assign_attrs(units="Kelvin", long_name="Land surface temperature")
+            ds.to_netcdf(outpath / f'{date_str}.nc')
 
         os.remove(cropped)
         os.remove(warped)
