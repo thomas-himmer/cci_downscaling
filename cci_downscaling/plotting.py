@@ -75,9 +75,26 @@ def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
         plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}', cbar_reversed=True, cmap='plasma')
 
 
-def plot_sm_results():
-    version_dir = '../../results/v18_po_lst'
-    spatial_res = 'medium_res'
+def plot_sm_coverage(version_dir, spatial_res):
+    data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
+    filenames = glob.glob(str(data_dir) + "/*.nc")
+    data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")[f'sm_{spatial_res}']
+
+    coverage = data.notnull().sum(dim='time') / len(data.time) * 100
+
+    output_dir = Path(f'{version_dir}/plots/coverage')
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    plot(
+        coverage,
+        output_dir, f"sm_coverage_{spatial_res}",
+        None, f'Downscaled SM DATA COVERAGE', cbar_title='DATA COVERAGE [%]',
+        cbar_maxticks=False,
+        cmap='inferno'
+    )
+
+
+def plot_sm_results(version_dir, spatial_res):
     sup_title = f'ESA CCI SM (0.0{"1" if spatial_res == "high_res" else "5"}°)'
     data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
 
