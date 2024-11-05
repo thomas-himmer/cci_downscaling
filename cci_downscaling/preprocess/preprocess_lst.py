@@ -145,6 +145,32 @@ def preprocess_gapfilled_lst():
             print(date_str)
 
 
+def crop_gapfilled_lst_to_europe():
+    bbox = {
+        'region': 'Europe',
+        'min_lon': -11,
+        'max_lon': 40,
+        'min_lat': 35,
+        'max_lat': 72
+    }
+    bb_coarse = (bbox['min_lon'] - 2, bbox['max_lat'] + 2, bbox['max_lon'] + 2, bbox['min_lat'] - 2)
+
+    inpath = datapath / 'gapfilled' / 'seamless_1km_global_daytime_LST_2018'
+    outpath = Path(str(inpath).replace('global', bbox['region']))
+    outpath.mkdir(parents=True, exist_ok=True)
+
+    filepaths = glob.glob(f"{inpath}/*.tif")
+
+    for filepath in filepaths:
+        filename = Path(filepath).stem
+        cropped = outpath / f'{filename}.tif'
+
+        ds = gdal.Translate(cropped, filepath, projWin=bb_coarse, projWinSRS="+proj=longlat +datum=WGS84 +no_defs")
+        del ds
+
+        print(filename)
+
+
 def main():
     preprocess_gapfilled_lst()
 
