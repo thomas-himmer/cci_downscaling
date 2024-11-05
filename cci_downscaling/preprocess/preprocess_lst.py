@@ -45,10 +45,10 @@ def load_subset_save_dataset():
     time_range = ['2015-01-01', '2018-12-31']
 
     bbox = {
-        'region': 'Spain',
-        'min_lon': -11,
-        'max_lon': 5,
-        'min_lat': 35,
+        'region': 'Ebro',
+        'min_lon': -6,
+        'max_lon': 3.5,
+        'min_lat': 40,
         'max_lat': 44
     }
 
@@ -66,7 +66,7 @@ def load_subset_save_dataset():
 
 
 def compute_day_night_flux():
-    region = 'Po'
+    region = 'Ebro'
     dataset_id = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.'
 
     filenames_lst_day = glob.glob(f"{datapath}/{dataset_id}DAY/{region}/*.nc")
