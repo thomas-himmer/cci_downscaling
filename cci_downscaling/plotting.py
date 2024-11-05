@@ -102,7 +102,7 @@ def plot_sm_results(version_dir, spatial_res):
     if daily:
         output_dir = Path(f'{version_dir}/plots/daily/{spatial_res}')
         output_dir.mkdir(parents=True, exist_ok=True)
-        filenames = os.listdir(Path(f'{version_dir}/datasets/high_res'))
+        filenames = os.listdir(Path(f'{version_dir}/datasets/{spatial_res}'))
         days = filenames[:3] + filenames[-3:]
         for day in days:
             plot_daily(data_dir, output_dir, f'sm_{spatial_res}', sup_title, file_name=day)
@@ -115,25 +115,29 @@ def plot_sm_results(version_dir, spatial_res):
 
 
 def plot_esa_cci_sm_mean():
-    output_dir = Path(f'{datapath}/ESA_CCI_SM_GAPFILLED')
+    output_dir = Path(f'{datapath}/ESA_CCI_SM_GAPFILLED/plots')
     data = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
     sup_title = f'ESA CCI SM (0.25°)'
 
     bbox = {
-        'min_lon': -11,
-        'max_lon': 40,
-        'min_lat': 35,
-        'max_lat': 72
+        'region': 'Ebro',
+        'min_lon': -6,
+        'max_lon': 3.5,
+        'min_lat': 40,
+        'max_lat': 44
     }
     data = preprocess.spatial_masking_to_bbox(data, bbox)
-    data = data.sel(time=data.time.dt.year >= 2014)
+
+    min_year, max_year = 2015, 2018
+    data = data.sel(time=data.time.dt.year.isin(range(min_year, max_year + 1)))
 
     data = data.sortby('time').resample(time='Y').mean('time').mean(dim='time')
 
     data_xr = data[f'sm']
-    title = 'Mean 2014 - 2022'
+    title = f'Mean {min_year} - {max_year}'
+    filename = f'{title} {bbox["region"]}'
 
-    plot(data_xr, output_dir, title, sup_title)
+    plot(data_xr, output_dir, filename, sup_title, title, cbar_reversed=True)
 
 
 def plot_timeseries():
