@@ -92,57 +92,61 @@ def compute_day_night_flux():
 
 def preprocess_gapfilled_lst():
     bbox = {
-        'region': 'Ebro',
-        'min_lon': -6,
-        'max_lon': 3.5,
-        'min_lat': 40,
-        'max_lat': 44
+        'region': 'Po',
+        'min_lon': 6,
+        'max_lon': 12,
+        'min_lat': 43,
+        'max_lat': 47
     }
     bb_coarse = (bbox['min_lon'] - 2, bbox['max_lat'] + 2, bbox['max_lon'] + 2, bbox['min_lat'] - 2)
     bb_exact = (bbox['min_lon'], bbox['max_lat'], bbox['max_lon'], bbox['min_lat'])
 
-    inpath = datapath / 'gapfilled' / 'seamless_1km_global_daytime_LST_2020'
-    outpath = Path(str(inpath).replace('global', bbox['region']))
+    min_year, max_year = 2015, 2018
+
+    outpath = datapath / 'gapfilled' / f'seamless_1km_{bbox["region"]}_daytime_LST_{min_year}-{max_year}'
     outpath.mkdir(parents=True, exist_ok=True)
 
-    filepaths = glob.glob(f"{inpath}/*.tif")
+    for year_path in range(min_year, max_year + 1):
+        inpath = datapath / 'gapfilled' / f'seamless_1km_global_daytime_LST_{year_path}'
 
-    for filepath in filepaths:
-        filename = Path(filepath).stem
-        year, doy = filename[6:].split('_')
-        date = datetime.datetime(int(year), 1, 1) + datetime.timedelta(int(doy) - 1)
-        date_str = date.strftime("%Y-%m-%d")
+        filepaths = glob.glob(f"{inpath}/*.tif")
 
-        cropped = outpath / f'{date_str}_cropped.tif'
+        for filepath in filepaths:
+            filename = Path(filepath).stem
+            year, doy = filename[6:].split('_')
+            date = datetime.datetime(int(year), 1, 1) + datetime.timedelta(int(doy) - 1)
+            date_str = date.strftime("%Y-%m-%d")
 
-        ds = gdal.Translate(cropped, filepath, projWin=bb_coarse, projWinSRS="+proj=longlat +datum=WGS84 +no_defs")
-        del ds
+            cropped = outpath / f'{date_str}_cropped.tif'
 
-        warped = outpath / f'{date_str}_warped.tif'
+            ds = gdal.Translate(cropped, filepath, projWin=bb_coarse, projWinSRS="+proj=longlat +datum=WGS84 +no_defs")
+            del ds
 
-        ds = gdal.Warp(warped, cropped, dstSRS="+proj=longlat +datum=WGS84 +no_defs")
-        del ds
+            warped = outpath / f'{date_str}_warped.tif'
 
-        converted = outpath / f'{date_str}_converted.nc'
+            ds = gdal.Warp(warped, cropped, dstSRS="+proj=longlat +datum=WGS84 +no_defs")
+            del ds
 
-        ds = gdal.Translate(converted, warped, projWin=bb_exact, format='NetCDF')
-        del ds
+            converted = outpath / f'{date_str}_converted.nc'
 
-        with xr.open_dataset(converted) as ds:
-            ds = ds.rename({'Band1': 'lst'})
-            ds['lst'] = ds['lst'] / 10 + 273.15  # adjust unit to kelvin (original data is in 0.1°C)
-            ds['lst'] = ds['lst'].assign_attrs(units="Kelvin", long_name="Land surface temperature")
-            ds.to_netcdf(outpath / f'{date_str}.nc')
+            ds = gdal.Translate(converted, warped, projWin=bb_exact, format='NetCDF')
+            del ds
 
-        os.remove(cropped)
-        os.remove(warped)
-        os.remove(converted)
+            with xr.open_dataset(converted) as ds:
+                ds = ds.rename({'Band1': 'lst'})
+                ds['lst'] = ds['lst'] / 10 + 273.15  # adjust unit to kelvin (original data is in 0.1°C)
+                ds['lst'] = ds['lst'].assign_attrs(units="Kelvin", long_name="Land surface temperature")
+                ds.to_netcdf(outpath / f'{date_str}.nc')
 
-        print(date_str)
+            os.remove(cropped)
+            os.remove(warped)
+            os.remove(converted)
+
+            print(date_str)
 
 
 def main():
-    compute_day_night_flux()
+    preprocess_gapfilled_lst()
 
 
 if __name__ == '__main__':
