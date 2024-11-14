@@ -180,13 +180,53 @@ def plot_ts_metrics_downscaled_pixel_with_coarse(version_dir, spatial_res):
     )
 
 
+def plot_ts_metrics_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res):
+    data_dir = f'{version_dir}/datasets/{spatial_res}'
+    filenames = glob.glob(data_dir + "/*.nc")
+
+    cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+    cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+
+    tmin = max(cci_sm_downscaled.time[0].values, cci_sm.time[0].values)
+    tmax = min(cci_sm_downscaled.time[-1].values, cci_sm.time[-1].values)
+    cci_sm = cci_sm.loc[dict(time=slice(tmin, tmax))]
+
+    cci_sm_downscaled = cci_sm_downscaled[f'sm_{spatial_res}'].compute()
+    cci_sm = cci_sm.interp(lon=cci_sm_downscaled.lon, lat=cci_sm_downscaled.lat, method='nearest')['sm'].compute()
+
+    def pearson_func(x, y):
+        mask = ~np.isnan(x) & ~np.isnan(y)
+        x, y = x[mask], y[mask]
+        if x.size == 0 or y.size == 0:
+            return np.nan
+        corr, _ = pearsonr(x, y)
+        return corr
+
+    correlations = xr.apply_ufunc(
+        pearson_func,
+        cci_sm_downscaled, cci_sm,
+        input_core_dims=[["time"], ["time"]],
+        vectorize=True,
+        join='inner'
+    )
+
+    output_dir = Path(f'{version_dir}/plots/Timeseries')
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    plot(
+        correlations, output_dir, f'corr_{spatial_res}_all_v2',
+        None, f'Correlation between {spatial_res} and coarse SM',
+        cbar_title='Pearson R', cmap='viridis'
+    )
+
+
 def main():
     sns.set_theme()
 
-    version_dir = '../../../results/v29_po_gapfilled_lst_day'
+    version_dir = '../../../results/v24_ebro_lst_day'
     spatial_res = 'high_res'
 
-    plot_ts_metrics_downscaled_pixel_with_coarse(version_dir, spatial_res)
+    plot_ts_metrics_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res)
 
 
 if __name__ == '__main__':
