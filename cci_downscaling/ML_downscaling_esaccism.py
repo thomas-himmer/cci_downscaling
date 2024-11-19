@@ -200,6 +200,7 @@ def train_downscaling_models(spatial_res, outpath):
     rf_regr.fit(X, Y)
     print_time(t_train, 'RandomForestRegressor.fit', outpath)
 
+    pd.DataFrame(rf_regr.get_params(), index=[0]).to_csv(output_dir / "RF_used_params.csv")
     joblib.dump(rf_regr, outpath / 'downscaling_models' / spatial_res / 'RFregressor.sav')
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RFregressor.sav')
