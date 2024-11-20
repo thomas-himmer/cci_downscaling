@@ -1,0 +1,143 @@
+import glob
+
+import matplotlib.pyplot as plt
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+import numpy as np
+import xarray as xr
+import seaborn as sns
+from pathlib import Path
+
+from scipy.stats import pearsonr
+from sklearn.metrics import mean_squared_error
+from ismn.interface import ISMN_Interface  # pip install ISMN
+
+from cci_downscaling.plotting import plot
+
+SPAIN_NETWORKS = ["IPE", "REMEDHUS", "SMOSMANIA", "VAS", "XMS-CAT"]
+PO_NETWORKS = ["UMSOL", "STEMS", "LABFLUX"]
+
+path_ismn = Path('../../../datasets/ISMN/v20240314/Spain')
+
+reader = ISMN_Interface(path_ismn, network=SPAIN_NETWORKS)
+
+# There are 2 ways to find the relevant data for your application:
+
+def read_ismn_by_filters():
+    # 1) Simple: Use the available filters described in https://github.com/TUW-GEO/ismn/blob/862f4d8ff2e7e218a8da1b71adadc14b384ca736/src/ismn/components.py#L244
+    # eg read only soil moisture in 0-10 cm depth
+
+    sensor_data_all = {}
+
+    for network, station, sensor in reader.collection.iter_sensors(
+            variable='soil_moisture', depth=(0, 0.1)):
+        # use coords to then read the collocated satellite time series
+        lon, lat = station.lon, station.lat
+        print(network.name, '>>',
+              station.name, f"[Lon:{lon}, Lat:{lat}]", '>>',
+              sensor.instrument, f"[{sensor.depth[0]}:{sensor.depth[1]}]")
+
+        sensor_data = sensor.data
+        # Keep only reliable values
+        sensor_data.loc[sensor_data['soil_moisture_flag'] != 'G', 'soil_moisture'] = np.nan
+        # store metadata with your results for stratification, some metadata is depth-specific
+        sensor_metadata = sensor.metadata.to_pd()
+
+        sensor_data_all[(lon, lat)] = sensor_data['soil_moisture']
+
+    return sensor_data_all
+
+
+def read_ismn_by_metadata():
+    # 2) Advanced: Use the metadata table to find relevant ids and read them
+    # e.g read only TheaProbe instrument soil moisture data in 0-10 cm depth
+    metadata_table = reader.metadata
+    cond1 = (metadata_table['variable'].val == 'soil_moisture')
+    cond2 = (metadata_table['instrument'].depth_from >= 0)
+    cond3 = (metadata_table['instrument'].depth_from <= 0.1)
+    cond4 = np.array(["ThetaProbe" in s for s in metadata_table['instrument'].val])
+    subset = metadata_table.loc[(cond1 & cond2 & cond3 & cond4), :]
+
+    for id in subset.index.values:
+        sensor_data, sensor_metadata = reader.read_ts(id, return_meta=True)
+        sensor_data.loc[sensor_data['soil_moisture_flag'] != 'G', 'soil_moisture'] = np.nan
+        lon, lat = sensor_metadata['lon'].val, sensor_metadata['lat'].val
+
+        depth_from = sensor_metadata['instrument']['depth_from']
+        depth_to = sensor_metadata['instrument']['depth_to']
+
+        print(sensor_metadata['network'].val, '>>',
+              sensor_metadata['station'].val, f"[Lon:{lon}, Lat:{lat}]", '>>',
+              sensor_metadata['instrument'].val, f"Depth [{depth_from}:{depth_to}]")
+
+
+        # Here goes your code that uses the sensor data
+
+
+def main():
+    sns.set_theme()
+
+    version_dir = '../../../results/v32_ebro_lst_day'
+    spatial_res = 'high_res'
+
+    data_dir = f'{version_dir}/datasets/{spatial_res}'
+
+    filenames = glob.glob(data_dir + "/*.nc")
+    cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+
+    sensor_data_all = read_ismn_by_filters()
+
+    corr_dict = {}
+
+    for (lon, lat), sensor_data in sensor_data_all.items():
+        cci_sm_downscaled_ts = cci_sm_downscaled.sel(lat=lat, lon=lon, method='nearest')[f'sm_{spatial_res}']
+        cci_sm_downscaled_ts = cci_sm_downscaled_ts.to_series()
+        cci_sm_downscaled_ts, sensor_data = cci_sm_downscaled_ts.align(sensor_data, join='inner')
+        #sensor_data = sensor_data.reindex(cci_sm_downscaled_ts.time.values, method='nearest')
+
+        # align time series to overlapping data
+        mask = ~np.isnan(cci_sm_downscaled_ts) & ~np.isnan(sensor_data)
+        cci_sm_downscaled_ts, sensor_data = cci_sm_downscaled_ts[mask], sensor_data[mask]
+
+        # compute metrics
+        if len(cci_sm_downscaled_ts) > 1:
+            corr, _ = pearsonr(cci_sm_downscaled_ts, sensor_data)
+        else:
+            continue
+
+        corr_dict[(lat, lon)] = corr
+
+        print(f'{lat}, {lon} - Correlation: {corr}')
+
+    # Extract the data
+    lats, lons = zip(*corr_dict.keys())  # Unpack the keys into longitude and latitude
+    correlation = list(corr_dict.values())  # Extract the correlation values
+
+    # Create a figure with Cartopy projection
+    fig, ax = plt.subplots(figsize=(10, 6), subplot_kw={'projection': ccrs.PlateCarree()})
+
+    # Add features to the map
+    ax.add_feature(cfeature.COASTLINE)
+    ax.add_feature(cfeature.BORDERS, linestyle=':')
+    ax.add_feature(cfeature.LAND, edgecolor='black')
+
+    # Plot the points
+    sc = ax.scatter(lons, lats, c=correlation, cmap='coolwarm', s=100, edgecolor='k', transform=ccrs.PlateCarree())
+
+    # Add a colorbar
+    cb = plt.colorbar(sc, ax=ax, orientation='vertical', label='Correlation')
+
+    # Add gridlines
+    ax.gridlines(draw_labels=True)
+
+    # Set a title
+    ax.set_title('Correlation Map')
+
+    output_dir = Path(f'{version_dir}/plots/ISMN')
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    fig.tight_layout()
+    fig.savefig(output_dir / f"corr_stations_{spatial_res}.png", bbox_inches='tight', dpi=750)
+
+if __name__ == '__main__':
+    main()
