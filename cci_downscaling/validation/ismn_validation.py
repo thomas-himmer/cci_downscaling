@@ -4,15 +4,15 @@ import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import numpy as np
+import pandas as pd
 import xarray as xr
 import seaborn as sns
 from pathlib import Path
 
 from scipy.stats import pearsonr
 from sklearn.metrics import mean_squared_error
-from ismn.interface import ISMN_Interface  # pip install ISMN
+from ismn.interface import ISMN_Interface
 
-from cci_downscaling.plotting import plot
 
 SPAIN_NETWORKS = ["IPE", "REMEDHUS", "SMOSMANIA", "VAS", "XMS-CAT"]
 PO_NETWORKS = ["UMSOL", "STEMS", "LABFLUX"]
@@ -27,7 +27,7 @@ def read_ismn_by_filters():
     # 1) Simple: Use the available filters described in https://github.com/TUW-GEO/ismn/blob/862f4d8ff2e7e218a8da1b71adadc14b384ca736/src/ismn/components.py#L244
     # eg read only soil moisture in 0-10 cm depth
 
-    sensor_data_all = {}
+    sensor_data_all = []
 
     for network, station, sensor in reader.collection.iter_sensors(
             variable='soil_moisture', depth=(0, 0.1)):
@@ -43,7 +43,7 @@ def read_ismn_by_filters():
         # store metadata with your results for stratification, some metadata is depth-specific
         sensor_metadata = sensor.metadata.to_pd()
 
-        sensor_data_all[(lon, lat)] = sensor_data['soil_moisture']
+        sensor_data_all.append([lon, lat, sensor_data['soil_moisture']])
 
     return sensor_data_all
 
@@ -70,7 +70,6 @@ def read_ismn_by_metadata():
               sensor_metadata['station'].val, f"[Lon:{lon}, Lat:{lat}]", '>>',
               sensor_metadata['instrument'].val, f"Depth [{depth_from}:{depth_to}]")
 
-
         # Here goes your code that uses the sensor data
 
 
@@ -85,59 +84,85 @@ def main():
     filenames = glob.glob(data_dir + "/*.nc")
     cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
 
+    sm_xr = cci_sm_downscaled[f'sm_{spatial_res}']
     sensor_data_all = read_ismn_by_filters()
 
-    corr_dict = {}
+    metric_name = 'pearson_r'
 
-    for (lon, lat), sensor_data in sensor_data_all.items():
-        cci_sm_downscaled_ts = cci_sm_downscaled.sel(lat=lat, lon=lon, method='nearest')[f'sm_{spatial_res}']
-        cci_sm_downscaled_ts = cci_sm_downscaled_ts.to_series()
-        cci_sm_downscaled_ts, sensor_data = cci_sm_downscaled_ts.align(sensor_data, join='inner')
-        #sensor_data = sensor_data.reindex(cci_sm_downscaled_ts.time.values, method='nearest')
+    metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
+
+    output_dir = Path(f'{version_dir}/metrics/ISMN')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    metric_path = output_dir / f"{metric_name}_stations_{spatial_res}.csv"
+
+    metrics_df.to_csv(metric_path, index=False)
+    metrics_df = pd.read_csv(metric_path)
+
+    scatter_plot_station_metrics(metrics_df, metric_name, spatial_res, version_dir)
+
+
+def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
+    metrics = []
+
+    for sensor_data in sensor_data_all:
+        lon, lat, sensor_ts = sensor_data
+
+        sm_ts = sm_xr.sel(lon=lon, lat=lat, method='nearest')
+        sm_ts = sm_ts.to_series()
+        sm_ts, sensor_ts = sm_ts.align(sensor_ts, join='inner')
+        # sensor_ts = sensor_ts.reindex(sm_ts.time.values, method='nearest')
 
         # align time series to overlapping data
-        mask = ~np.isnan(cci_sm_downscaled_ts) & ~np.isnan(sensor_data)
-        cci_sm_downscaled_ts, sensor_data = cci_sm_downscaled_ts[mask], sensor_data[mask]
+        mask = ~np.isnan(sm_ts) & ~np.isnan(sensor_ts)
+        sm_ts, sensor_ts = sm_ts[mask], sensor_ts[mask]
 
         # compute metrics
-        if len(cci_sm_downscaled_ts) > 1:
-            corr, _ = pearsonr(cci_sm_downscaled_ts, sensor_data)
+        if len(sm_ts) > 1:
+            match metric_name:
+                case 'pearson_r':
+                    metric, _ = pearsonr(sm_ts, sensor_ts)
+                case 'rmse':
+                    metric = mean_squared_error(sm_ts, sensor_ts, squared=False)
+                case _:
+                    raise ValueError(f'Unknown metric: {metric_name}')
         else:
+            print(f'Empty timeseries at {lon}, {lat}')
             continue
 
-        corr_dict[(lat, lon)] = corr
+        metrics.append([lon, lat, metric])
 
-        print(f'{lat}, {lon} - Correlation: {corr}')
+        print(f'{lon}, {lat} - {metric_name}: {metric}')
 
-    # Extract the data
-    lats, lons = zip(*corr_dict.keys())  # Unpack the keys into longitude and latitude
-    correlation = list(corr_dict.values())  # Extract the correlation values
+    return pd.DataFrame(metrics, columns=["lon", "lat", metric_name])
 
-    # Create a figure with Cartopy projection
+
+def scatter_plot_station_metrics(metrics_df, metric_name, spatial_res, version_dir):
+    lons = metrics_df["lon"].values
+    lats = metrics_df["lat"].values
+    metric = metrics_df[metric_name].values
+
     fig, ax = plt.subplots(figsize=(10, 6), subplot_kw={'projection': ccrs.PlateCarree()})
 
-    # Add features to the map
     ax.add_feature(cfeature.COASTLINE)
     ax.add_feature(cfeature.BORDERS, linestyle=':')
     ax.add_feature(cfeature.LAND, edgecolor='black')
 
-    # Plot the points
-    sc = ax.scatter(lons, lats, c=correlation, cmap='coolwarm', s=100, edgecolor='k', transform=ccrs.PlateCarree())
+    sc = ax.scatter(lons, lats, c=metric, cmap='coolwarm', s=100, edgecolor='k', transform=ccrs.PlateCarree())
 
-    # Add a colorbar
-    cb = plt.colorbar(sc, ax=ax, orientation='vertical', label='Correlation')
+    cb = plt.colorbar(sc, ax=ax, orientation='horizontal', aspect=30, pad=0.12, label=metric_name)
 
-    # Add gridlines
-    ax.gridlines(draw_labels=True)
+    gls = ax.gridlines(draw_labels=True)
+    gls.top_labels = False
+    gls.right_labels = False
 
-    # Set a title
-    ax.set_title('Correlation Map')
+    ax.set_title(f'{metric_name} between ISMN station and {spatial_res} SM', fontweight='bold')
 
     output_dir = Path(f'{version_dir}/plots/ISMN')
     output_dir.mkdir(parents=True, exist_ok=True)
 
     fig.tight_layout()
-    fig.savefig(output_dir / f"corr_stations_{spatial_res}.png", bbox_inches='tight', dpi=750)
+    fig.savefig(output_dir / f"{metric_name}_stations_{spatial_res}.png", bbox_inches='tight', dpi=750)
+
 
 if __name__ == '__main__':
     main()
