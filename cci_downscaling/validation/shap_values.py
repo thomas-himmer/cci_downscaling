@@ -7,9 +7,6 @@ import shap
 from cci_downscaling.ML_downscaling_esaccism import read_training_data
 
 
-predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
-
-
 def plot_shapley(model, X, output_dir):
     explainer = shap.Explainer(model)
     shap_values = explainer(X)
@@ -25,7 +22,7 @@ def plot_shapley(model, X, output_dir):
     plt.close()
 
 
-def read_train_data(spatial_res, outpath):
+def read_train_data(spatial_res, outpath, predictors):
     all_data = read_training_data(spatial_res, outpath)
 
     # when dealing with the medium-to-high resolution (0.05° to 0.01°) downscaling, select only 33% of the data because of computational time
@@ -35,10 +32,11 @@ def read_train_data(spatial_res, outpath):
     return all_data[predictors]
 
 def main():
-    outpath = Path('../../../results/v30_po_lst_day_static_estimators_v2')
-    spatial_res = 'high_res'
+    predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
+    outpath = Path('../../../results/v32_ebro_lst_day')
+    spatial_res = 'medium_res'
 
-    X = read_train_data(spatial_res, outpath)
+    X = read_train_data(spatial_res, outpath, predictors)
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RFregressor.sav')
 
     output_dir = Path(f'{outpath}/plots/ML_downscaling/shapley/{spatial_res}')
