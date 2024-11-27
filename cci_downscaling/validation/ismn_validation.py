@@ -19,11 +19,9 @@ PO_NETWORKS = ["UMSOL", "STEMS", "LABFLUX"]
 
 path_ismn = Path('../../../datasets/ISMN/v20240314/Spain')
 
-reader = ISMN_Interface(path_ismn, network=SPAIN_NETWORKS)
-
 # There are 2 ways to find the relevant data for your application:
 
-def read_ismn_by_filters():
+def read_ismn_by_filters(reader):
     # 1) Simple: Use the available filters described in https://github.com/TUW-GEO/ismn/blob/862f4d8ff2e7e218a8da1b71adadc14b384ca736/src/ismn/components.py#L244
     # eg read only soil moisture in 0-10 cm depth
 
@@ -48,7 +46,7 @@ def read_ismn_by_filters():
     return sensor_data_all
 
 
-def read_ismn_by_metadata():
+def read_ismn_by_metadata(reader):
     # 2) Advanced: Use the metadata table to find relevant ids and read them
     # e.g read only TheaProbe instrument soil moisture data in 0-10 cm depth
     metadata_table = reader.metadata
@@ -80,25 +78,31 @@ def main():
     spatial_res = 'high_res'
 
     data_dir = f'{version_dir}/datasets/{spatial_res}'
-
-    filenames = glob.glob(data_dir + "/*.nc")
-    cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
-
-    sm_xr = cci_sm_downscaled[f'sm_{spatial_res}']
-    sensor_data_all = read_ismn_by_filters()
-
-    metric_name = 'pearson_r'
-
-    metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
-
     output_dir = Path(f'{version_dir}/metrics/ISMN')
     output_dir.mkdir(parents=True, exist_ok=True)
-    metric_path = output_dir / f"{metric_name}_stations_{spatial_res}.csv"
 
-    metrics_df.to_csv(metric_path, index=False)
+    network = SPAIN_NETWORKS
+
+    metric_name = 'pearson_r'
+    metric_path = output_dir / f"{network if isinstance(network, str) else 'all'}_{metric_name}_{spatial_res}.csv"
+
+    compute_metric = True  # set to True to compute the metric
+    if compute_metric:
+        filenames = glob.glob(data_dir + "/*.nc")
+        cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+
+        sm_xr = cci_sm_downscaled[f'sm_{spatial_res}']
+
+        reader = ISMN_Interface(path_ismn, network=network)
+        sensor_data_all = read_ismn_by_filters(reader)
+
+        metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
+
+        metrics_df.to_csv(metric_path, index=False)
+
     metrics_df = pd.read_csv(metric_path)
 
-    scatter_plot_station_metrics(metrics_df, metric_name, spatial_res, version_dir)
+    scatter_plot_station_metrics(metrics_df, metric_name, metric_path.stem, version_dir, spatial_res)
 
 
 def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
@@ -136,7 +140,7 @@ def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
     return pd.DataFrame(metrics, columns=["lon", "lat", metric_name])
 
 
-def scatter_plot_station_metrics(metrics_df, metric_name, spatial_res, version_dir):
+def scatter_plot_station_metrics(metrics_df, metric_name, filename, version_dir, spatial_res):
     lons = metrics_df["lon"].values
     lats = metrics_df["lat"].values
     metric = metrics_df[metric_name].values
@@ -147,9 +151,9 @@ def scatter_plot_station_metrics(metrics_df, metric_name, spatial_res, version_d
     ax.add_feature(cfeature.BORDERS, linestyle=':')
     ax.add_feature(cfeature.LAND, edgecolor='black')
 
-    sc = ax.scatter(lons, lats, c=metric, cmap='coolwarm', s=100, edgecolor='k', transform=ccrs.PlateCarree())
+    sc = ax.scatter(lons, lats, c=metric, cmap='viridis', s=50, edgecolor='k', transform=ccrs.PlateCarree())
 
-    cb = plt.colorbar(sc, ax=ax, orientation='horizontal', aspect=30, pad=0.12, label=metric_name)
+    cb = plt.colorbar(sc, ax=ax, orientation='horizontal', fraction=0.05, pad=0.1, label=metric_name)
 
     gls = ax.gridlines(draw_labels=True)
     gls.top_labels = False
@@ -161,7 +165,7 @@ def scatter_plot_station_metrics(metrics_df, metric_name, spatial_res, version_d
     output_dir.mkdir(parents=True, exist_ok=True)
 
     fig.tight_layout()
-    fig.savefig(output_dir / f"{metric_name}_stations_{spatial_res}.png", bbox_inches='tight', dpi=750)
+    fig.savefig(output_dir / f"{filename}.png", bbox_inches='tight', dpi=750)
 
 
 if __name__ == '__main__':
