@@ -15,16 +15,16 @@ from cci_downscaling.utils import get_time, print_time, log_ancillary_data
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/v21_po_lst')
+outpath = Path('../../results/v33_ebro_gapfilled_lst_day')
 outpath.mkdir(parents=True, exist_ok=True)
 
 # bounding box for cropping
 bbox = {
-        'region': 'Po',
-        'min_lon': 6,
-        'max_lon': 12,
-        'min_lat': 43,
-        'max_lat': 47
+        'region': 'Ebro',
+        'min_lon': -6,
+        'max_lon': 3.5,
+        'min_lat': 40,
+        'max_lat': 44
     }
 
 # define exact coordinates for interpolation
@@ -163,8 +163,10 @@ def downscale_C2M():
     ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
     ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
 
-    lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
-    filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
+    #lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
+    #filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
+    lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
+    filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
 
     log_ancillary_data(ndvi_dataset, outpath)
@@ -258,8 +260,10 @@ def downscale_M2H():
     ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
     ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
 
-    lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
-    filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
+    #lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
+    #filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
+    lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
+    filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
 
     log_ancillary_data(ndvi_dataset, outpath)
