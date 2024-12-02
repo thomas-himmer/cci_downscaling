@@ -194,6 +194,7 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, fi
     )
 
     # Create the violin plot
+    # replace inner_kws=dict(box_width=10, whis_width=3) with inner='point' to plot every observation
     plt.figure(figsize=(10, 6))
     sns.violinplot(data=melted_df, x="Dataset", y=metric_name, inner_kws=dict(box_width=10, whis_width=3))
     plt.title(f"Comparison of {metric_name} with stations Across Datasets")
@@ -209,7 +210,7 @@ def plot_multiple_ds_metrics():
     network = 'REMEDHUS'
     metric_name = 'pearson_r'
 
-    versions = ['v32_ebro_lst_day']
+    versions = ['v25_ebro_only_lst_day', 'v32_ebro_lst_day', 'v33_ebro_gapfilled_lst_day']
     metric_paths = [f'../../../results/{v}/metrics/ISMN/{network}_{metric_name}_{spatial_res}.csv' for v in versions]
 
     cci_dir = '../../../datasets/ESA_CCI_SM_GAPFILLED'
@@ -220,7 +221,7 @@ def plot_multiple_ds_metrics():
 
     output_dir = Path(f'../../../validation/plots/ISMN')
     output_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{metric_name}_{network}_cci,{','.join(versions)}_{spatial_res}"
+    filename = f"{metric_name}_{network}_cci,{','.join([v.split('_')[0] for v in versions])}_{spatial_res}"
     filepath = output_dir / filename
 
     plot_station_metrics_distribution(metric_paths, ds_names, metric_name, filepath)
