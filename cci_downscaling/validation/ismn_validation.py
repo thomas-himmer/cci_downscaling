@@ -41,7 +41,8 @@ def read_ismn_by_filters(reader):
         # store metadata with your results for stratification, some metadata is depth-specific
         sensor_metadata = sensor.metadata.to_pd()
 
-        sensor_data_all.append([lon, lat, sensor_data['soil_moisture']])
+        sensor_id = f'{station.name}_{sensor.name}'
+        sensor_data_all.append([lon, lat, sensor_data['soil_moisture'], sensor_id])
 
     return sensor_data_all
 
@@ -75,14 +76,18 @@ def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
     metrics = []
 
     for sensor_data in sensor_data_all:
-        lon, lat, sensor_ts = sensor_data
+        lon, lat, sensor_ts, sensor_id = sensor_data
 
         sm_ts = sm_xr.sel(lon=lon, lat=lat, method='nearest')
         sm_ts = sm_ts.to_series()
-        sm_ts, sensor_ts = sm_ts.align(sensor_ts, join='inner')
-        # sensor_ts = sensor_ts.reindex(sm_ts.time.values, method='nearest')
+
+        # resample sensor_ts to daily
+        sensor_ts = sensor_ts.resample('D').mean()
 
         # align time series to overlapping data
+        sm_ts, sensor_ts = sm_ts.align(sensor_ts, join='inner')
+
+        # remove nan values
         mask = ~np.isnan(sm_ts) & ~np.isnan(sensor_ts)
         sm_ts, sensor_ts = sm_ts[mask], sensor_ts[mask]
 
@@ -90,20 +95,24 @@ def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
         if len(sm_ts) > 1:
             match metric_name:
                 case 'pearson_r':
-                    metric, _ = pearsonr(sm_ts, sensor_ts)
+                    metric, p_value = pearsonr(sm_ts, sensor_ts)
+                    # check significance
+                    if p_value > 0.05:
+                        print(f'>>> Non-significant correlation at ({lon}, {lat}) [{sensor_id}]')
+                        continue
                 case 'rmse':
                     metric = mean_squared_error(sm_ts, sensor_ts, squared=False)
                 case _:
                     raise ValueError(f'Unknown metric: {metric_name}')
         else:
-            print(f'Empty timeseries at {lon}, {lat}')
+            print(f'>>> Empty timeseries at ({lon}, {lat}) [{sensor_id}]')
             continue
 
-        metrics.append([lon, lat, metric])
+        metrics.append([lon, lat, metric, sensor_id])
 
-        print(f'{lon}, {lat} - {metric_name}: {metric}')
+        print(f'({lon}, {lat}) - {metric_name}: {metric} [{sensor_id}]')
 
-    return pd.DataFrame(metrics, columns=["lon", "lat", metric_name])
+    return pd.DataFrame(metrics, columns=['lon', 'lat', metric_name, 'sensor_id'])
 
 
 def plot_station_metrics_scatter(metrics_df, metric_name, filename, version_dir, spatial_res):
@@ -117,7 +126,7 @@ def plot_station_metrics_scatter(metrics_df, metric_name, filename, version_dir,
     ax.add_feature(cfeature.BORDERS, linestyle=':')
     ax.add_feature(cfeature.LAND, edgecolor='black')
 
-    sc = ax.scatter(lons, lats, c=metric, cmap='viridis', s=50, edgecolor='k', transform=ccrs.PlateCarree())
+    sc = ax.scatter(lons, lats, c=metric, cmap='viridis', vmin=0, vmax=1, s=50, edgecolor='k', transform=ccrs.PlateCarree())
 
     cb = plt.colorbar(sc, ax=ax, orientation='horizontal', fraction=0.05, pad=0.1, label=metric_name)
 
@@ -135,54 +144,61 @@ def plot_station_metrics_scatter(metrics_df, metric_name, filename, version_dir,
 
 
 def compute_and_plot_metrics():
-    spatial_res = 'coarse_res'
+    spatial_res = 'high_res'  # use coarse_res for CCI or medium_res/high_res for downscaled versions
+
+    network = "REMEDHUS"
+    network_label = f"{network if isinstance(network, str) else 'SPAIN'}"  # define label for multiple networks
+
+    metric_name = 'pearson_r'
+
+    compute_metric = True  # set to True to compute the metric
+
+    reader = ISMN_Interface(path_ismn, network=network) if compute_metric else None
 
     cci_dir = '../../../datasets/ESA_CCI_SM_GAPFILLED'
     cci_path = f'{cci_dir}/esa_cci_sm_gapfilled.nc'
 
-    version_dir = cci_dir if spatial_res == 'coarse_res' else '../../../results/v32_ebro_lst_day'
+    versions = ['v35_ebro_NDVI', 'v32_ebro_LST+NDVI', 'v33_ebro_gapfilled_LST+NDVI', 'v36_ebro_gapfilled_LST']
 
-    data_dir = f'{version_dir}/datasets/{spatial_res}'
-    output_dir = Path(f"{version_dir}/metrics/ISMN")
-    output_dir.mkdir(parents=True, exist_ok=True)
+    for version in ['CCI'] if spatial_res == 'coarse_res' else versions:
+        print('\n' + f' VERSION: {version} '.center(50, '*'))
 
-    network = 'REMEDHUS'
+        version_dir = cci_dir if spatial_res == 'coarse_res' else f'../../../results/{version}'
 
-    metric_name = 'pearson_r'
-    metric_path = output_dir / f"{network if isinstance(network, str) else 'all'}_{metric_name}_{spatial_res}.csv"
+        data_dir = f'{version_dir}/datasets/{spatial_res}'
+        output_dir = Path(f"{version_dir}/metrics/ISMN")
+        output_dir.mkdir(parents=True, exist_ok=True)
 
-    compute_metric = True  # set to True to compute the metric
-    if compute_metric:
-        if spatial_res == 'coarse_res':
-            sm_xr = xr.open_dataset(cci_path)['sm']
-        else:
-            filenames = glob.glob(data_dir + "/*.nc")
-            cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
-            sm_xr = cci_sm_downscaled[f'sm_{spatial_res}']
+        metric_path = output_dir / f"{network_label}_{metric_name}_{spatial_res}.csv"
 
-        reader = ISMN_Interface(path_ismn, network=network)
-        sensor_data_all = read_ismn_by_filters(reader)
+        if compute_metric:
+            if spatial_res == 'coarse_res':
+                sm_xr = xr.open_dataset(cci_path)['sm']
+            else:
+                filenames = glob.glob(data_dir + "/*.nc")
+                cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+                sm_xr = cci_sm_downscaled[f'sm_{spatial_res}']
 
-        metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
+            sensor_data_all = read_ismn_by_filters(reader)
 
-        metrics_df.to_csv(metric_path, index=False)
+            metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
 
-    metrics_df = pd.read_csv(metric_path)
+            metrics_df.to_csv(metric_path, index=False)
 
-    plot_station_metrics_scatter(metrics_df, metric_name, metric_path.stem, version_dir, spatial_res)
+        metrics_df = pd.read_csv(metric_path, index_col='sensor_id')
+        plot_station_metrics_scatter(metrics_df, metric_name, metric_path.stem, version_dir, spatial_res)
 
 
 def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, filepath):
     # Load the CSVs and rename cols
     df_list = [
-        pd.read_csv(file)[["lon", "lat", metric_name]].rename(columns={metric_name: name})
+        pd.read_csv(file, index_col='sensor_id').rename(columns={metric_name: name})
         for file, name in zip(file_paths, dataset_names)
     ]
 
     # Merge the dataframes
-    merged_df = df_list[0]
-    for df in df_list[1:]:
-        merged_df = pd.merge(merged_df, df, on=["lon", "lat"], how="inner")
+    merged_df = pd.concat(df_list, axis=1, join='inner')
+    merged_df = merged_df.loc[:, ~merged_df.columns.duplicated()]
 
     # Melt the data for easier plotting
     melted_df = pd.melt(
@@ -193,11 +209,38 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, fi
         value_name=metric_name
     )
 
+    # Calculate statistics (median) for annotations
+    stats = melted_df.groupby("Dataset")[metric_name].median().reset_index()
+    stats = stats.sort_values(metric_name)  # Sort by median values
+
+    # Reorder the 'Dataset' category in melted_df
+    melted_df["Dataset"] = pd.Categorical(
+        melted_df["Dataset"],
+        categories=stats["Dataset"],
+        ordered=True
+    )
+
     # Create the violin plot
     # replace inner_kws=dict(box_width=10, whis_width=3) with inner='point' to plot every observation
     plt.figure(figsize=(10, 6))
-    sns.violinplot(data=melted_df, x="Dataset", y=metric_name, inner_kws=dict(box_width=10, whis_width=3))
-    plt.title(f"Comparison of {metric_name} with stations Across Datasets")
+    ax = sns.violinplot(data=melted_df, x="Dataset", y=metric_name, inner_kws=dict(box_width=10, whis_width=3))
+
+    # Annotate the plot with median values
+    for i, dataset in enumerate(stats["Dataset"]):
+        median = stats.loc[stats["Dataset"] == dataset, metric_name].values[0]
+        # Position the annotation
+        ax.text(
+            x=i + 0.1,
+            y=median,
+            s=f"{median:.3f}",
+            ha="left",
+            va="center",
+            fontsize=8,
+            color="white"
+        )
+
+    total_observations = len(merged_df)
+    plt.title(f"{metric_name} for {total_observations} Stations across Datasets")
     plt.xlabel("Datasets")
     plt.ylabel(metric_name)
 
@@ -207,17 +250,17 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, fi
 
 def plot_multiple_ds_metrics():
     spatial_res = 'high_res'
-    network = 'REMEDHUS'
+    network = 'REMEDHUS'   # either network name or network_label defined in compute_and_plot_metrics()
     metric_name = 'pearson_r'
 
-    versions = ['v25_ebro_only_lst_day', 'v32_ebro_lst_day', 'v33_ebro_gapfilled_lst_day']
+    versions = ['v35_ebro_NDVI', 'v32_ebro_LST+NDVI', 'v33_ebro_gapfilled_LST+NDVI', 'v36_ebro_gapfilled_LST']
     metric_paths = [f'../../../results/{v}/metrics/ISMN/{network}_{metric_name}_{spatial_res}.csv' for v in versions]
 
     cci_dir = '../../../datasets/ESA_CCI_SM_GAPFILLED'
     cci_metric_path = f'{cci_dir}/metrics/ISMN/{network}_{metric_name}_coarse_res.csv'
 
     metric_paths.append(cci_metric_path)
-    ds_names = versions + ['cci']
+    ds_names = ['-'.join(v.split('_')[2:]) for v in versions] + ['CCI']
 
     output_dir = Path(f'../../../validation/plots/ISMN')
     output_dir.mkdir(parents=True, exist_ok=True)
