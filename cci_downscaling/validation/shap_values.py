@@ -7,18 +7,20 @@ import shap
 from cci_downscaling.ML_downscaling_esaccism import read_training_data
 
 
-def plot_shapley(model, X, output_dir):
+def plot_summary(model, X, output_dir):
+    shap_values = shap.TreeExplainer(model).shap_values(X)
+    shap.summary_plot(shap_values, X, show=False)
+    plt.savefig(output_dir / 'summary_plot.png')
+    plt.close()
+
+
+def plot_waterfall(model, X, output_dir):
     explainer = shap.Explainer(model)
     shap_values = explainer(X)
 
     # visualize the first prediction's explanation
     shap.plots.waterfall(shap_values[0], show=False)
     plt.savefig(output_dir / 'waterfall_plot.png')
-    plt.close()
-
-    shap_values = shap.TreeExplainer(model).shap_values(X)
-    shap.summary_plot(shap_values, X, show=False)
-    plt.savefig(output_dir / 'summary_plot.png')
     plt.close()
 
 
@@ -33,7 +35,7 @@ def read_train_data(spatial_res, outpath, predictors):
 
 def main():
     predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
-    outpath = Path('../../../results/v32_ebro_lst_day')
+    outpath = Path('../../../results/v33_ebro_gapfilled_LST+NDVI')
     spatial_res = 'medium_res'
 
     X = read_train_data(spatial_res, outpath, predictors)
@@ -42,7 +44,7 @@ def main():
     output_dir = Path(f'{outpath}/plots/ML_downscaling/shapley/{spatial_res}')
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    plot_shapley(rf_regr, X, output_dir)
+    plot_summary(rf_regr, X, output_dir)
 
 if __name__ == '__main__':
     main()
