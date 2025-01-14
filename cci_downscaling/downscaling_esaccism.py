@@ -15,7 +15,7 @@ from cci_downscaling.utils import get_time, print_time, log_ancillary_data
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/v33_ebro_gapfilled_lst_day')
+outpath = Path('../../results/v33_ebro_gapfilled_LST+NDVI')
 outpath.mkdir(parents=True, exist_ok=True)
 
 # bounding box for cropping
@@ -214,7 +214,6 @@ def downscale_C2M():
     dem_xr_025 = preprocess.coarsen_by_factor_5(dem_xr)
 
     train = True
-
     if train:
         # train the RF model, and save it for future use
         ML_downscaling_esaccism.extract_training_data(ndvi_xr_025, lst_xr_025,
@@ -228,6 +227,17 @@ def downscale_C2M():
     # 1.2) deploying the model (to be run independently from 1.1) ----------------------------------------------------
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_resolution / 'RFregressor.sav')
+
+    model_eval = True
+    if model_eval:
+        # downscaling 1.25° to 0.25° for evaluation of model accuracy (optional)
+        t_downscale = get_time()
+        all_timestamps = range(len(sm_xr_025.time))
+        parallel_process = Parallel(n_jobs=25, prefer="threads") \
+            (delayed(downscale_sm)(rf_regr, ndvi_xr_025, lst_xr_025, lc_xr_025, soil_xr_025, dem_xr_025, sm_xr_025["sm"],
+                                   sm_xr_125["sm"].isel(time=t), t, "coarse_res") for t in all_timestamps)
+
+        print_time(t_downscale, 'downscale_COARSE', outpath)
 
     sm_xr_005 = sm_xr_025.interp(lat=lat_005, lon=lon_005)
     sm_xr_005 = sm_xr_005["sm"]
