@@ -10,14 +10,13 @@ import seaborn as sns
 from pathlib import Path
 
 from scipy.stats import pearsonr
-from sklearn.metrics import mean_squared_error
 from ismn.interface import ISMN_Interface
+
+from metrics import bias, aad, ubrmsd
 
 
 SPAIN_NETWORKS = ["IPE", "REMEDHUS", "SMOSMANIA", "VAS", "XMS-CAT"]
 PO_NETWORKS = ["UMSOL", "STEMS", "LABFLUX"]
-
-path_ismn = Path('../../../datasets/ISMN/v20240314/Spain')
 
 # There are 2 ways to find the relevant data for your application:
 
@@ -100,8 +99,12 @@ def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
                     if p_value > 0.05:
                         print(f'>>> Non-significant correlation at ({lon}, {lat}) [{sensor_id}]')
                         continue
-                case 'rmse':
-                    metric = mean_squared_error(sm_ts, sensor_ts, squared=False)
+                case 'bias':
+                    metric = bias(sensor_ts, sm_ts)
+                case 'aad':
+                    metric = aad(sensor_ts, sm_ts)
+                case 'ubrmsd':
+                    metric = ubrmsd(sensor_ts, sm_ts)
                 case _:
                     raise ValueError(f'Unknown metric: {metric_name}')
         else:
@@ -126,7 +129,9 @@ def plot_station_metrics_scatter(metrics_df, metric_name, filename, version_dir,
     ax.add_feature(cfeature.BORDERS, linestyle=':')
     ax.add_feature(cfeature.LAND, edgecolor='black')
 
-    sc = ax.scatter(lons, lats, c=metric, cmap='viridis', vmin=0, vmax=1, s=50, edgecolor='k', transform=ccrs.PlateCarree())
+    vmin, vmax = (0, 1) if metric_name == 'pearson_r' else (None, None)
+
+    sc = ax.scatter(lons, lats, c=metric, cmap='viridis', vmin=vmin, vmax=vmax, s=50, edgecolor='k', transform=ccrs.PlateCarree())
 
     cb = plt.colorbar(sc, ax=ax, orientation='horizontal', fraction=0.05, pad=0.1, label=metric_name)
 
@@ -146,14 +151,16 @@ def plot_station_metrics_scatter(metrics_df, metric_name, filename, version_dir,
 def compute_and_plot_metrics():
     spatial_res = 'high_res'  # use coarse_res for CCI or medium_res/high_res for downscaled versions
 
-    network = "REMEDHUS"
+    network = SPAIN_NETWORKS
     network_label = f"{network if isinstance(network, str) else 'SPAIN'}"  # define label for multiple networks
 
     metric_name = 'pearson_r'
 
     compute_metric = True  # set to True to compute the metric
 
+    path_ismn = Path('../../../datasets/ISMN/v20240314/Spain')
     reader = ISMN_Interface(path_ismn, network=network) if compute_metric else None
+    sensor_data_all = read_ismn_by_filters(reader) if compute_metric else None
 
     cci_dir = '../../../datasets/ESA_CCI_SM_GAPFILLED'
     cci_path = f'{cci_dir}/esa_cci_sm_gapfilled.nc'
@@ -169,17 +176,17 @@ def compute_and_plot_metrics():
         output_dir = Path(f"{version_dir}/metrics/ISMN")
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        metric_path = output_dir / f"{network_label}_{metric_name}_{spatial_res}.csv"
+        metric_path = output_dir / f"{network_label}_{metric_name}_{spatial_res}_t_masked.csv"
 
         if compute_metric:
             if spatial_res == 'coarse_res':
                 sm_xr = xr.open_dataset(cci_path)['sm']
+                min_year, max_year = 2015, 2018
+                sm_xr = sm_xr.sel(time=sm_xr.time.dt.year.isin(range(min_year, max_year + 1)))
             else:
                 filenames = glob.glob(data_dir + "/*.nc")
                 cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
                 sm_xr = cci_sm_downscaled[f'sm_{spatial_res}']
-
-            sensor_data_all = read_ismn_by_filters(reader)
 
             metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
 
@@ -189,7 +196,7 @@ def compute_and_plot_metrics():
         plot_station_metrics_scatter(metrics_df, metric_name, metric_path.stem, version_dir, spatial_res)
 
 
-def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, filepath):
+def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, metric_title, filepath):
     # Load the CSVs and rename cols
     df_list = [
         pd.read_csv(file, index_col='sensor_id').rename(columns={metric_name: name})
@@ -240,9 +247,9 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, fi
         )
 
     total_observations = len(merged_df)
-    plt.title(f"{metric_name} for {total_observations} Stations across Datasets")
+    plt.title(f"{metric_title} for {total_observations} Stations across Datasets")
     plt.xlabel("Datasets")
-    plt.ylabel(metric_name)
+    plt.ylabel(metric_title + (' [-]' if metric_name == 'pearson_r' else ' [$m^3m^{-3}$]'))
 
     plt.tight_layout()
     plt.savefig(filepath, bbox_inches='tight', dpi=750)
@@ -250,24 +257,25 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, fi
 
 def plot_multiple_ds_metrics():
     spatial_res = 'high_res'
-    network = 'REMEDHUS'   # either network name or network_label defined in compute_and_plot_metrics()
-    metric_name = 'pearson_r'
+    network = 'SPAIN'   # either network name or network_label defined in compute_and_plot_metrics()
+    metric_title = 'Pearson_R'
+    metric_name = metric_title.lower()
 
     versions = ['v35_ebro_NDVI', 'v32_ebro_LST+NDVI', 'v33_ebro_gapfilled_LST+NDVI', 'v36_ebro_gapfilled_LST']
     metric_paths = [f'../../../results/{v}/metrics/ISMN/{network}_{metric_name}_{spatial_res}.csv' for v in versions]
 
     cci_dir = '../../../datasets/ESA_CCI_SM_GAPFILLED'
-    cci_metric_path = f'{cci_dir}/metrics/ISMN/{network}_{metric_name}_coarse_res.csv'
+    cci_metric_path = f'{cci_dir}/metrics/ISMN/{network}_{metric_name}_coarse_res_t_masked.csv'
 
     metric_paths.append(cci_metric_path)
     ds_names = ['-'.join(v.split('_')[2:]) for v in versions] + ['CCI']
 
     output_dir = Path(f'../../../validation/plots/ISMN')
     output_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{metric_name}_{network}_cci,{','.join([v.split('_')[0] for v in versions])}_{spatial_res}"
+    filename = f"{metric_name}_{network}_cci,{','.join([v.split('_')[0] for v in versions])}_{spatial_res}_t_masked"
     filepath = output_dir / filename
 
-    plot_station_metrics_distribution(metric_paths, ds_names, metric_name, filepath)
+    plot_station_metrics_distribution(metric_paths, ds_names, metric_name, metric_title, filepath)
 
 
 
