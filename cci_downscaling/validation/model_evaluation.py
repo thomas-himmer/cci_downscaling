@@ -9,7 +9,7 @@ import seaborn as sns
 from sklearn.metrics import r2_score
 
 
-def plot_ds_pred_vs_ds_true(ds_pred, ds_true, output_dir):
+def plot_ds_pred_vs_ds_true(ds_pred, ds_true, output_dir, scatter=False):
     """
     plot predicted SM (1.25° --> 0.25°) vs original SM (0.25°) and calculate R2 score
     """
@@ -32,19 +32,26 @@ def plot_ds_pred_vs_ds_true(ds_pred, ds_true, output_dir):
     # calculate total R2 score
     r2 = r2_score(true_values_clean, predicted_values_clean)
 
-    # Plot the scatter plot
     plt.figure(figsize=(8, 6))
-    plt.scatter(true_values_clean, predicted_values_clean, alpha=0.5, s=10, label='Data points')
+
+    if scatter:
+        # scatter plot of individual data points
+        plt.scatter(true_values_clean, predicted_values_clean, alpha=0.5, s=10, label='Data points')
+    else:
+        # density plot of binned data points
+        plt.hexbin(true_values_clean, predicted_values_clean, gridsize=100, cmap='viridis', mincnt=1)
+        plt.colorbar(label='Point Density')
+
     plt.xlabel('Original 0.25° SM')
     plt.ylabel('Predicted 0.25° SM')
     plt.title(f'Predicted SM vs Original SM (0.25°) [$R^2$ = {round(r2, 3)}]')
     plt.plot([true_values_clean.min(), true_values_clean.max()],
              [true_values_clean.min(), true_values_clean.max()],
              color='red', linestyle='dashed', label='1:1 line')
-    plt.legend()
+    plt.legend(loc='upper left')
 
     plt.tight_layout()
-    plt.savefig(output_dir / 'model_accuracy_coarse_res.png', bbox_inches='tight', dpi=750)
+    plt.savefig(output_dir / 'model_accuracy_coarse_res_hexbin.png', bbox_inches='tight', dpi=750)
 
 
 def main():
