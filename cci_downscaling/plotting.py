@@ -144,6 +144,50 @@ def plot_esa_cci_sm_mean():
     plot(data_xr, output_dir, filename, sup_title, title, cbar_reversed=True)
 
 
+def plot_esa_cci_sm_mean_timeseries():
+    output_dir = Path(f'{datapath}/ESA_CCI_SM_GAPFILLED/plots')
+    cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+
+    bbox_list = [
+        {
+            'region': 'Po',
+            'color': 'cornflowerblue',
+            'min_lon': 6,
+            'max_lon': 12,
+            'min_lat': 43,
+            'max_lat': 47
+        },
+        {
+            'region': 'Ebro',
+            'color': 'mediumseagreen',
+            'min_lon': -6,
+            'max_lon': 3.5,
+            'min_lat': 40,
+            'max_lat': 44
+        }
+    ]
+
+    min_year, max_year = 2015, 2018
+
+    fig, ax = plt.subplots(figsize=(9, 3))
+    sns.set_theme()
+
+    for bbox in bbox_list:
+        data = preprocess.spatial_masking_to_bbox(cci_sm, bbox)
+        data = data.sel(time=data.time.dt.year.isin(range(min_year, max_year + 1)))
+        data = data.sortby('time').mean(dim=['lat', 'lon'])
+        data_xr = data['sm']
+        plt.plot(data_xr.time, data_xr, label=bbox['region'], color=bbox['color'], linewidth=1)
+
+    plt.xticks(rotation=45)
+    plt.ylabel('SM [m³/m³]')
+    plt.title(f'Timeseries (spatial mean) for Study Areas', fontweight='bold')
+    plt.legend()
+    plt.grid(True)
+
+    fig.savefig(output_dir / f"ts_study_areas.png", bbox_inches='tight', dpi=750)
+
+
 def plot_sm_timeseries(version_dir, spatial_res):
     data_dir = f'{version_dir}/datasets/{spatial_res}'
     filenames = glob.glob(data_dir + "/*.nc")
