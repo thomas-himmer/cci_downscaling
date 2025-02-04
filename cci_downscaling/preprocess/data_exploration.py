@@ -87,20 +87,20 @@ def plot_ndvi_correlation(lst_xr, obs_time):
 
     plot(
         corr,
-        output_dir, f"lst_ndvi_corr_{bbox['region']}_{obs_time}",
-        None, f'CORRELATION between MODIS ({obs_time}) LST and NDVI', cbar_title='Pearson correlation',
+        output_dir, f"lst_ndvi_corr_{bbox['region']}_{obs_time}_gapfilled",
+        None, f'CORRELATION between MODIS ({obs_time}) LST and NDVI', cbar_title='Pearson correlation [-]',
         cbar_maxticks=False,
         cmap='viridis'
     )
 
 
 if __name__ == '__main__':
-    lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.NIGHT'
-    filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
+    lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
+    filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
 
     lst_xr = lst_xr.lst
-    obs_time = lst_dataset.split('.')[-1].lower()
+    obs_time = 'day'
 
     plot_coverage(lst_xr, obs_time)
     plot_mean_lst(lst_xr, obs_time)
