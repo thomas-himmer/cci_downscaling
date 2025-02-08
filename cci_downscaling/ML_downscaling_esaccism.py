@@ -164,6 +164,9 @@ def train_downscaling_models(spatial_res, outpath):
     if spatial_res == "high_res":
         all_data = all_data.sample(frac=.33)
 
+        output_dir = Path(f'{outpath}/csv/{spatial_res}')
+        all_data.to_csv(output_dir / "training_data_sampled.csv")   # save sampled training data for SHAP values
+
     X = all_data[predictors]
     Y = all_data[target]
     Y_r = np.ravel(Y)
