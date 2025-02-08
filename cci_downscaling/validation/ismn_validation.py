@@ -232,6 +232,8 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, me
     plt.figure(figsize=(10, 6))
     ax = sns.violinplot(data=melted_df, x="Dataset", y=metric_name, inner_kws=dict(box_width=10, whis_width=3))
 
+    n_digits = 2 if metric_name == 'pearson_r' else 4
+
     # Annotate the plot with median values
     for i, dataset in enumerate(stats["Dataset"]):
         median = stats.loc[stats["Dataset"] == dataset, metric_name].values[0]
@@ -239,16 +241,16 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, me
         ax.text(
             x=i + 0.1,
             y=median,
-            s=f"{median:.3f}",
+            s=f"{median:.{n_digits}f}",
             ha="left",
             va="center",
-            fontsize=8,
+            fontsize=12,
             color="white"
         )
 
     total_observations = len(merged_df)
     plt.title(f"{metric_title} for {total_observations} Stations across Datasets")
-    plt.xlabel("Datasets")
+    plt.xlabel("")
     plt.ylabel(metric_title + (' [-]' if metric_name == 'pearson_r' else ' [$m^3m^{-3}$]'))
 
     plt.tight_layout()
@@ -258,21 +260,21 @@ def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, me
 def plot_multiple_ds_metrics():
     spatial_res = 'high_res'
     network = 'SPAIN'   # either network name or network_label defined in compute_and_plot_metrics()
-    metric_title = 'Pearson_R'
+    metric_title = 'ubRMSD'
     metric_name = metric_title.lower()
 
-    versions = ['v35_ebro_NDVI', 'v32_ebro_LST+NDVI', 'v33_ebro_gapfilled_LST+NDVI', 'v36_ebro_gapfilled_LST']
+    versions = ['v35_ebro_NDVI', 'v33_ebro_gapfilled_LST+NDVI', 'v36_ebro_gapfilled_LST']
     metric_paths = [f'../../../results/{v}/metrics/ISMN/{network}_{metric_name}_{spatial_res}.csv' for v in versions]
 
     cci_dir = '../../../datasets/ESA_CCI_SM_GAPFILLED'
     cci_metric_path = f'{cci_dir}/metrics/ISMN/{network}_{metric_name}_coarse_res_t_masked.csv'
 
     metric_paths.append(cci_metric_path)
-    ds_names = ['-'.join(v.split('_')[2:]) for v in versions] + ['CCI']
+    ds_names = ['HR_' + v.split('_')[-1] for v in versions] + ['ESA_CCI_SM']
 
     output_dir = Path(f'../../../validation/plots/ISMN')
     output_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{metric_name}_{network}_cci,{','.join([v.split('_')[0] for v in versions])}_{spatial_res}_t_masked"
+    filename = f"{metric_name}_{network}_cci,{','.join([v.split('_')[0] for v in versions])}_{spatial_res}"
     filepath = output_dir / filename
 
     plot_station_metrics_distribution(metric_paths, ds_names, metric_name, metric_title, filepath)
@@ -280,6 +282,6 @@ def plot_multiple_ds_metrics():
 
 
 if __name__ == '__main__':
-    sns.set_theme()
+    sns.set_theme(font_scale=1.2)
 
     plot_multiple_ds_metrics()
