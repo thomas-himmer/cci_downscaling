@@ -2,13 +2,22 @@ from pathlib import Path
 
 import joblib
 import matplotlib.pyplot as plt
+import numpy as np
 import shap
 
 from cci_downscaling.ML_downscaling_esaccism import read_training_data
 
 
 def plot_summary(model, X, output_dir):
-    shap_values = shap.TreeExplainer(model).shap_values(X)
+    shap_values_path = output_dir / 'shap_values.csv'
+
+    if shap_values_path.is_file():
+        shap_values = np.loadtxt(shap_values_path, delimiter=',')
+    else:
+        explainer = shap.TreeExplainer(model)
+        shap_values = explainer.shap_values(X)
+        np.savetxt(shap_values_path, shap_values, delimiter=',')
+
     shap.summary_plot(shap_values, X, show=False)
     plt.savefig(output_dir / 'summary_plot.png')
     plt.close()
@@ -18,9 +27,10 @@ def plot_waterfall(model, X, output_dir):
     explainer = shap.Explainer(model)
     shap_values = explainer(X)
 
-    # visualize the first prediction's explanation
-    shap.plots.waterfall(shap_values[0], show=False)
-    plt.savefig(output_dir / 'waterfall_plot.png')
+    i = 0
+    # visualize the ith prediction's explanation
+    shap.plots.waterfall(shap_values[i], show=False)
+    plt.savefig(output_dir / f'waterfall_plot_i{i}.png')
     plt.close()
 
 
