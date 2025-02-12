@@ -18,7 +18,9 @@ from cci_downscaling.preprocess import preprocess
 datapath = os.path.join("../..", "datasets")
 
 
-def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, cbar_reversed=False, cbar_maxticks=True, cmap='plasma'):
+def plot(data_xr, output_dir, filename, sup_title, title=None,
+         cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='plasma',
+         **kwargs):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
     cbar_kwargs = {'label': '', 'orientation': 'horizontal', 'shrink': 0.65, 'aspect': 30, 'pad': 0.12}
@@ -26,7 +28,7 @@ def plot(data_xr, output_dir, filename, sup_title, title=None, cbar_title=None, 
     if cbar_reversed:
         cmap = cmap.reversed()
 
-    data_xr.plot(ax=ax, transform=ccrs.PlateCarree(), cbar_kwargs=cbar_kwargs, cmap=cmap)
+    data_xr.plot(ax=ax, transform=ccrs.PlateCarree(), cbar_kwargs=cbar_kwargs, cmap=cmap, **kwargs)
 
     cbar = ax.collections[-1].colorbar
     cbar.ax.tick_params(labelsize=8)

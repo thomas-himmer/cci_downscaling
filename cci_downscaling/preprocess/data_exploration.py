@@ -2,6 +2,7 @@ import glob
 from pathlib import Path
 import xarray as xr
 import cmocean.cm as cmo
+import seaborn as sns
 
 from cci_downscaling import reader
 from cci_downscaling.plotting import plot
@@ -51,7 +52,7 @@ def plot_mean_ndvi():
     )
 
 
-def plot_coverage(lst, obs_time):
+def plot_lst_coverage(lst, obs_time):
     coverage = lst.notnull().sum(dim='time') / len(lst.time) * 100
 
     min_year = lst.time.dt.year.min().values
@@ -63,6 +64,24 @@ def plot_coverage(lst, obs_time):
         None, f'MODIS ({obs_time}) LST {min_year} - {max_year} DATA COVERAGE', cbar_title='DATA COVERAGE [%]',
         cbar_maxticks=False,
         cmap='inferno'
+    )
+
+
+def plot_sm_coverage():
+    filename = 'cci_coverage_europe_2015-01-01_2018-12-31'
+    out_dir = datapath / 'ESA_CCI_SM_GAPFILLED' / 'coverage'
+    coverage = xr.open_dataset(out_dir / f'{filename}.nc')
+
+    start, end = [s[:4] for s in filename.split('_')[-2:]]
+
+    plot(
+        coverage.rel_coverage,
+        out_dir, filename,
+        None,
+        f'Percent of days with valid observations before gap-filling ({start}-{end})',
+        cbar_title='Relative coverage [%]',
+        cmap='cividis',
+        vmin=0, vmax=100
     )
 
 
@@ -94,7 +113,7 @@ def plot_ndvi_correlation(lst_xr, obs_time):
     )
 
 
-if __name__ == '__main__':
+def explore_lst_ndvi():
     lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
     filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
@@ -102,7 +121,12 @@ if __name__ == '__main__':
     lst_xr = lst_xr.lst
     obs_time = 'day'
 
-    plot_coverage(lst_xr, obs_time)
+    plot_lst_coverage(lst_xr, obs_time)
     plot_mean_lst(lst_xr, obs_time)
     plot_mean_ndvi()
     plot_ndvi_correlation(lst_xr, obs_time)
+
+
+if __name__ == '__main__':
+    sns.set_theme()
+    plot_sm_coverage()
