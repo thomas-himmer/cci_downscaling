@@ -120,6 +120,70 @@ def plot_sm_results(version_dir, spatial_res):
         plot_annual_mean(spatial_res, data_dir, output_dir, sup_title)
 
 
+def plot_downscaling_comparison(version_dir):
+    cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+
+    bbox = {
+        'region': 'Ebro_east2',
+        'min_lon': -0.75,
+        'max_lon': 1.25,
+        'min_lat': 41.75,
+        'max_lat': 43.75
+    }
+
+    cci_sm = preprocess.spatial_masking_to_bbox(cci_sm, bbox)
+    min_year, max_year = 2015, 2018
+    cci_sm = cci_sm.sel(time=cci_sm.time.dt.year.isin(range(min_year, max_year + 1)))
+    cci_sm = cci_sm['sm'].mean(dim='time')
+
+    data_dir = f'{version_dir}/datasets/medium_res'
+    filenames = glob.glob(data_dir + "/*.nc")
+    cci_sm_medium = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+    cci_sm_medium = preprocess.spatial_masking_to_bbox(cci_sm_medium, bbox)
+    cci_sm_medium = cci_sm_medium['sm_medium_res'].mean(dim='time')
+
+    data_dir = f'{version_dir}/datasets/high_res'
+    filenames = glob.glob(data_dir + "/*.nc")
+    cci_sm_high = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+    cci_sm_high = preprocess.spatial_masking_to_bbox(cci_sm_high, bbox)
+    cci_sm_high = cci_sm_high['sm_high_res'].mean(dim='time')
+
+    fig, axes = plt.subplots(nrows=1, ncols=3, figsize=(12, 4), subplot_kw={"projection": ccrs.PlateCarree()},
+                             constrained_layout=True)
+
+    # Define colormap limits
+    vmin, vmax = 0.15, 0.40
+    cmap = "plasma_r"
+
+    # Function to plot each DataArray
+    def plot_data(ax, data, title):
+        im = ax.pcolormesh(data.lon, data.lat, data, cmap=cmap, vmin=vmin, vmax=vmax)
+        ax.coastlines()
+        ax.set_title(title)
+        gls = ax.gridlines(draw_labels=True, color="grey", linewidth=0.5, alpha=0.5, linestyle='--')  # lat/lon labels
+        gls.top_labels = False
+        gls.right_labels = False
+        gls.ylabels_bottom = False
+        return im
+
+    # Plot each resolution
+    im1 = plot_data(axes[0], cci_sm, "Coarse Resolution (0.25°)")
+    im2 = plot_data(axes[1], cci_sm_medium, "Medium Resolution (0.05°)")
+    im3 = plot_data(axes[2], cci_sm_high, "High Resolution (0.01°)")
+
+    fig.tight_layout()
+
+    # Add colorbar
+    cbar = fig.colorbar(im2, ax=axes, orientation="vertical", fraction=0.02, pad=0.02, shrink=0.8,
+                        label="Soil Moisture [$m^3 m^{-3}$]")
+    cbar.locator = ticker.MaxNLocator(nbins=4)
+
+    output_dir = Path(f'{version_dir}/plots/CMH')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_dir / f"CMH_average_{bbox['region']}.png", bbox_inches='tight', dpi=750)
+
+
+
 def plot_esa_cci_sm_mean():
     output_dir = Path(f'{datapath}/ESA_CCI_SM_GAPFILLED/plots')
     data = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
