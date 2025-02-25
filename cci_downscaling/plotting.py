@@ -14,6 +14,7 @@ from scipy.stats import pearsonr
 from sklearn.metrics import mean_squared_error
 
 from cci_downscaling.preprocess import preprocess
+from cci_downscaling.validation.ismn_validation import get_median_metric_station_ts
 
 datapath = os.path.join("../..", "datasets")
 
@@ -255,42 +256,44 @@ def plot_esa_cci_sm_mean_timeseries():
 
 
 def plot_sm_timeseries(version_dir, spatial_res):
+    ismn_path = Path(f'../../datasets/ISMN/v20240314')
+    lon, lat, ismn_ts, sensor_id = get_median_metric_station_ts(version_dir, spatial_res, ismn_path)
+
+    # resample ismn_ts to daily
+    ismn_ts = ismn_ts.resample('D').mean()
+    ismn_ts.index.rename(name='time', inplace=True)
+
     data_dir = f'{version_dir}/datasets/{spatial_res}'
     filenames = glob.glob(data_dir + "/*.nc")
 
     cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
     cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
 
-    lat = 41
-    lon = 0
-
     cci_sm_downscaled_ts = cci_sm_downscaled.sel(lat=lat, lon=lon, method='nearest')[f'sm_{spatial_res}']
     cci_sm_ts = cci_sm.sel(lat=lat, lon=lon, method='nearest')['sm']
 
     # align time series to overlapping data
-    cci_sm_ts, cci_sm_downscaled_ts = xr.align(cci_sm_ts, cci_sm_downscaled_ts.dropna('time'), join="inner")
+    cci_sm_ts, cci_sm_downscaled_ts, ismn_ts = xr.align(cci_sm_ts,
+                                                        cci_sm_downscaled_ts.dropna('time'),
+                                                        ismn_ts.to_xarray(),
+                                                        join="inner")
 
-    fig, ax = plt.subplots()
+    fig, ax = plt.subplots(figsize=(9, 3))
+    sns.set_theme()
 
     # plot downscaled SM
-    plt.plot(
-        cci_sm_downscaled_ts.time, cci_sm_downscaled_ts,
-        label='0.01° SM' if spatial_res == 'high_res' else '0.05° SM', color='cornflowerblue', linewidth=0.6
-    )
+    plt.plot(cci_sm_downscaled_ts.time, cci_sm_downscaled_ts, label='Downscaled', color='cornflowerblue', linewidth=0.7)
 
     # plot original SM
-    plt.plot(cci_sm_ts.time, cci_sm_ts, label='0.25° SM', color='mediumseagreen', linewidth=0.6)
+    plt.plot(cci_sm_ts.time, cci_sm_ts, label='CCI', color='mediumseagreen', linewidth=0.7)
 
-    corr = pearsonr(cci_sm_ts, cci_sm_downscaled_ts)[0]
-    rmse = mean_squared_error(cci_sm_ts, cci_sm_downscaled_ts, squared=False)
+    # plot ISMN SM
+    plt.plot(ismn_ts.time, ismn_ts, label='In-situ', color='lightcoral', linewidth=0.7, linestyle='--')
 
     # Adding labels and title
-    plt.xlabel('Time')
     plt.xticks(rotation=45)
     plt.ylabel('SM [m³/m³]')
-    plt.suptitle(f"Downscaled vs ESA CCI SM ({version_dir.split('_', 1)[1]}, {lat}°N, {lon}°E)")
-    plt.title(f'Pearson correlation: {corr:.2f}, RMSE: {rmse:.2f}', fontsize=8)
-
+    plt.title(f'Timeseries at In-situ station with median R ({lat}°N, {lon}°E)', fontweight='bold')
     plt.legend()
     plt.grid(True)
 
@@ -298,7 +301,7 @@ def plot_sm_timeseries(version_dir, spatial_res):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     lat_str, lon_str = str(lat).replace('.', ','), str(lon).replace('.', ',')
-    fig.savefig(output_dir / f"ts_{spatial_res}_{lat_str}N_{lon_str}E.png", bbox_inches='tight', dpi=750)
+    fig.savefig(output_dir / f"ts_median_station_{lat_str}N_{lon_str}E.png", bbox_inches='tight', dpi=750)
 
 
 def plot_nc():
@@ -311,7 +314,7 @@ def plot_nc():
 def main():
     sns.set_theme()
 
-    version_dir = '../../results/v29_po_gapfilled_lst_day'
+    version_dir = '../../results/v33_ebro_gapfilled_LST+NDVI'
     spatial_res = 'high_res'
     plot_sm_results(version_dir, spatial_res)
     plot_sm_coverage(version_dir, spatial_res)
