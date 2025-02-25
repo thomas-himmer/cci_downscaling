@@ -12,7 +12,7 @@ from pathlib import Path
 from scipy.stats import pearsonr
 from ismn.interface import ISMN_Interface
 
-from metrics import bias, aad, ubrmsd
+from cci_downscaling.validation.metrics import bias, aad, ubrmsd
 
 
 SPAIN_NETWORKS = ["IPE", "REMEDHUS", "SMOSMANIA", "VAS", "XMS-CAT"]
@@ -20,7 +20,7 @@ PO_NETWORKS = ["UMSOL", "STEMS", "LABFLUX"]
 
 # There are 2 ways to find the relevant data for your application:
 
-def read_ismn_by_filters(reader):
+def read_ismn_by_filters(reader, location=None):
     # 1) Simple: Use the available filters described in https://github.com/TUW-GEO/ismn/blob/862f4d8ff2e7e218a8da1b71adadc14b384ca736/src/ismn/components.py#L244
     # eg read only soil moisture in 0-10 cm depth
 
@@ -30,18 +30,20 @@ def read_ismn_by_filters(reader):
             variable='soil_moisture', depth=(0, 0.1)):
         # use coords to then read the collocated satellite time series
         lon, lat = station.lon, station.lat
-        print(network.name, '>>',
-              station.name, f"[Lon:{lon}, Lat:{lat}]", '>>',
-              sensor.instrument, f"[{sensor.depth[0]}:{sensor.depth[1]}]")
 
-        sensor_data = sensor.data
-        # Keep only reliable values
-        sensor_data.loc[sensor_data['soil_moisture_flag'] != 'G', 'soil_moisture'] = np.nan
-        # store metadata with your results for stratification, some metadata is depth-specific
-        sensor_metadata = sensor.metadata.to_pd()
+        if location is None or location == (lon, lat):
+            print(network.name, '>>',
+                  station.name, f"[Lon:{lon}, Lat:{lat}]", '>>',
+                  sensor.instrument, f"[{sensor.depth[0]}:{sensor.depth[1]}]")
 
-        sensor_id = f'{station.name}_{sensor.name}'
-        sensor_data_all.append([lon, lat, sensor_data['soil_moisture'], sensor_id])
+            sensor_data = sensor.data
+            # Keep only reliable values
+            sensor_data.loc[sensor_data['soil_moisture_flag'] != 'G', 'soil_moisture'] = np.nan
+            # store metadata with your results for stratification, some metadata is depth-specific
+            sensor_metadata = sensor.metadata.to_pd()
+
+            sensor_id = f'{station.name}_{sensor.name}'
+            sensor_data_all.append([lon, lat, sensor_data['soil_moisture'], sensor_id])
 
     return sensor_data_all
 
@@ -69,6 +71,23 @@ def read_ismn_by_metadata(reader):
               sensor_metadata['instrument'].val, f"Depth [{depth_from}:{depth_to}]")
 
         # Here goes your code that uses the sensor data
+
+
+def get_median_metric_station_ts(version_dir, spatial_res, ismn_path):
+    region = Path(version_dir).stem.split('_')[1]
+    network = 'Spain' if region == 'ebro' else 'Italy'
+
+    metric_name = 'pearson_r'
+    metric_path = f'{version_dir}/metrics/ISMN/{network}_{metric_name}_{spatial_res}.csv'
+    metrics = pd.read_csv(metric_path)
+    median = np.median(metrics[metric_name])
+    median_station = metrics.loc[metrics[metric_name] == median].squeeze()
+    lon, lat = median_station.lon, median_station.lat
+
+    reader = ISMN_Interface(ismn_path / network, network=SPAIN_NETWORKS if region == 'ebro' else PO_NETWORKS)
+    sensor_data_all = read_ismn_by_filters(reader, (lon, lat))
+
+    return [sensor for sensor in sensor_data_all if sensor[-1] == median_station.sensor_id][0]
 
 
 def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
