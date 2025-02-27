@@ -138,7 +138,10 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
         # save netcdf of downscaled SM
         downscaled_sm = downscaled_sm_xr["sm_" + spatial_res]
         downscaled_sm = downscaled_sm.expand_dims({"time": [date]})
-        downscaled_sm.to_netcdf(output_dir / f"{str(date)[0:10]}.nc")
+        downscaled_sm.to_netcdf(
+            output_dir / f"{str(date)[0:10]}.nc",
+            encoding={v: {'zlib': True, 'complevel': 6} for v in downscaled_sm.data_vars}
+        )
 
     except Exception as ex:
         print("error at time: " + str(t))
