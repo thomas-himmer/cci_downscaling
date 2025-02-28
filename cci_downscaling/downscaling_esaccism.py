@@ -163,8 +163,6 @@ def downscale_C2M():
     ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
     ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
 
-    #lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
-    #filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
     lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
     filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
@@ -172,17 +170,13 @@ def downscale_C2M():
     log_ancillary_data(ndvi_dataset, outpath)
     log_ancillary_data(lst_dataset, outpath)
 
-    crop = True
-    if crop:
-        # ----- crop to bounding box -----
-        sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
-        sm_xr_125 = preprocess.spatial_masking_to_bbox(sm_xr_125, bbox)
-        lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
-        soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
-        dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
-        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
-        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
-        # -------------------------------
+    sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
+    sm_xr_125 = preprocess.spatial_masking_to_bbox(sm_xr_125, bbox)
+    lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
+    soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
+    dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
+    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
+    lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
 
     # interpolate datasets to exact coordinates
     ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
@@ -270,8 +264,6 @@ def downscale_M2H():
     ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
     ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
 
-    #lst_dataset = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.DAY'
-    #filenames_lst = glob.glob(f"{datapath}/LST/{lst_dataset}/{bbox['region']}/*.nc")
     lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
     filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
@@ -279,16 +271,12 @@ def downscale_M2H():
     log_ancillary_data(ndvi_dataset, outpath)
     log_ancillary_data(lst_dataset, outpath)
 
-    crop = True
-    if crop:
-        # ----- crop to bounding box -----
-        sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
-        lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
-        soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
-        dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
-        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
-        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
-        # -------------------------------
+    sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
+    lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
+    soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
+    dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
+    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
+    lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
 
     # interpolate datasets to exact coordinates
     ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
@@ -327,13 +315,9 @@ def downscale_M2H():
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'high_res')
     dem_xr = reader.read_dem(datapath / 'CopDEM', 'high_res')
 
-    crop = True
-    if crop:
-        # ----- crop to bounding box -----
-        lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
-        soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
-        dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
-        # -------------------------------
+    lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
+    soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
+    dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
 
     lc_xr = lc_xr.interp(lat=lat_001, lon=lon_001)
     soil_xr = soil_xr.interp(lat=lat_001, lon=lon_001)
