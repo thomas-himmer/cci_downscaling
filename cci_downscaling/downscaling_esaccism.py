@@ -38,7 +38,7 @@ predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "for
 
 
 def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
-
+    sm_var = "sm_" + spatial_res
     try:
         if spatial_res == "high_res":
             ndvi_xr_subset = ndvi_xr.sel(
@@ -74,7 +74,7 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
 
         # create empty xr dataset
         downscaled_sm_xr = xr.Dataset({
-            "sm_"+spatial_res: xr.DataArray(
+            sm_var: xr.DataArray(
                 data=np.nan,
                 dims=["lat", "lon", "time"],
                 coords={"lat": sm_2downscale_daily.lat.values,
@@ -95,30 +95,30 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
         downscaled_sm_full = downscaled_sm_full.unstack(level=1)
         downscaled_sm_full = downscaled_sm_full.sort_index(ascending=False)
 
-        downscaled_sm_xr["sm_"+spatial_res] = downscaled_sm_full
+        downscaled_sm_xr[sm_var] = downscaled_sm_full
 
         # make sure that the average of high-resolution data is equal to coarse resolution
         new_lon = sm_xr_coarse_res.lon.values
         new_lat = sm_xr_coarse_res.lat.values
 
-        resampled_xr = downscaled_sm_xr["sm_"+spatial_res].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
+        resampled_xr = downscaled_sm_xr[sm_var].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
         resampled_xr = resampled_xr.interp(lat=new_lat, lon=new_lon, method="nearest")
-        resampled_xr = resampled_xr.interp(lat=downscaled_sm_xr["sm_"+spatial_res].lat.values, lon=downscaled_sm_xr["sm_"+spatial_res].lon.values, method="nearest")
-        rescaling_factors2 = (downscaled_sm_xr["sm_"+spatial_res] / resampled_xr)
+        resampled_xr = resampled_xr.interp(lat=downscaled_sm_xr[sm_var].lat.values, lon=downscaled_sm_xr[sm_var].lon.values, method="nearest")
+        rescaling_factors2 = (downscaled_sm_xr[sm_var] / resampled_xr)
 
         rescaling_factors = (sm_xr_coarse_res / resampled_xr)
-        new_lon = downscaled_sm_xr["sm_"+spatial_res].lon.values
-        new_lat = downscaled_sm_xr["sm_"+spatial_res].lat.values
+        new_lon = downscaled_sm_xr[sm_var].lon.values
+        new_lat = downscaled_sm_xr[sm_var].lat.values
         rescaling_factors = rescaling_factors.interp(lat=new_lat, lon=new_lon, method="nearest",
                                                      kwargs={"fill_value": "extrapolate"})
 
         rescaling_factors = rescaling_factors.transpose("lat", "lon")
 
-        downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_"+spatial_res].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
-        downscaled_sm_xr["sm_" + spatial_res] = downscaled_sm_xr["sm_" + spatial_res] * rescaling_factors2 * rescaling_factors
+        downscaled_sm_xr[sm_var] = downscaled_sm_xr[sm_var].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
+        downscaled_sm_xr[sm_var] = downscaled_sm_xr[sm_var] * rescaling_factors2 * rescaling_factors
 
-        downscaled_sm_xr["sm_"+spatial_res] = xr.where(downscaled_sm_xr["sm_"+spatial_res] > 0.65, 0.65, downscaled_sm_xr["sm_"+spatial_res])
-        downscaled_sm_xr["sm_"+spatial_res] = xr.where(downscaled_sm_xr["sm_"+spatial_res] < 0, 0, downscaled_sm_xr["sm_"+spatial_res])
+        downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] > 0.65, 0.65, downscaled_sm_xr[sm_var])
+        downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] < 0, 0, downscaled_sm_xr[sm_var])
 
         # mask pixels with high % of water/urban (/ice)
         lc_mask = xr.DataArray(
@@ -136,12 +136,9 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # save netcdf of downscaled SM
-        downscaled_sm = downscaled_sm_xr["sm_" + spatial_res]
+        downscaled_sm = downscaled_sm_xr[sm_var]
         downscaled_sm = downscaled_sm.expand_dims({"time": [date]})
-        downscaled_sm.to_netcdf(
-            output_dir / f"{str(date)[0:10]}.nc",
-            encoding={v: {'zlib': True, 'complevel': 6} for v in downscaled_sm.data_vars}
-        )
+        downscaled_sm.to_netcdf(output_dir / f"{str(date)[0:10]}.nc", encoding={sm_var: {'zlib': True, 'complevel': 6}})
 
     except Exception as ex:
         print("error at time: " + str(t))
