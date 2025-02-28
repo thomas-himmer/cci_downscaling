@@ -190,13 +190,9 @@ def downscale_C2M():
     lst_xr = lst_xr["lst"]
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
-    # temporal masking NDVI and LST - to match CCI-SM temporal coverage
-    tmin = max(sm_xr_025.time[0].values, ndvi_xr.time[0].values, lst_xr.time[0].values)
-    tmax = min(sm_xr_025.time[-1].values, ndvi_xr.time[-1].values, lst_xr.time[-1].values)
-    ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
-    lst_xr = lst_xr.loc[dict(time=slice(tmin, tmax))]
-    sm_xr_025 = sm_xr_025.loc[dict(time=slice(tmin, tmax))]
-    sm_xr_125 = sm_xr_125.loc[dict(time=slice(tmin, tmax))]
+    # Temporal masking NDVI and LST to match CCI-SM temporal coverage
+    ndvi_xr, lst_xr, sm_xr_025, sm_xr_125 = xr.align(ndvi_xr, lst_xr, sm_xr_025, sm_xr_125,
+                                                     join='inner', exclude=["lat", "lon"])
 
     # coarsen predictors for training and deployment of the model
     lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
@@ -289,13 +285,9 @@ def downscale_M2H():
     lst_xr = lst_xr["lst"]
     ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
-    # temporal masking NDVI and LST - to match CCI-SM temporal coverage
-    tmin = max(sm_xr_005.time[0].values, ndvi_xr.time[0].values, lst_xr.time[0].values)
-    tmax = min(sm_xr_005.time[-1].values, ndvi_xr.time[-1].values, lst_xr.time[-1].values)
-    ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
-    lst_xr = lst_xr.loc[dict(time=slice(tmin, tmax))]
-    sm_xr_025 = sm_xr_025.loc[dict(time=slice(tmin, tmax))]
-    sm_xr_005 = sm_xr_005.loc[dict(time=slice(tmin, tmax))]
+    # Temporal masking NDVI and LST to match CCI-SM temporal coverage
+    ndvi_xr, lst_xr, sm_xr_025, sm_xr_005 = xr.align(ndvi_xr, lst_xr, sm_xr_025, sm_xr_005,
+                                                     join='inner', exclude=["lat", "lon"])
 
     # coarsen predictors for training and deployment of the model
     lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
