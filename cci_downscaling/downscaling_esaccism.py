@@ -9,6 +9,8 @@ import joblib
 from joblib import Parallel, delayed
 from pathlib import Path
 import traceback
+
+from cci_downscaling.preprocess.preprocess import coarsen_by_factor_5
 from cci_downscaling.utils import get_time, print_time, log_ancillary_data
 
 # datapath
@@ -17,6 +19,10 @@ datapath = Path('../../datasets')
 # outpath depending on version
 outpath = Path('../../results/v33_ebro_gapfilled_LST+NDVI')
 outpath.mkdir(parents=True, exist_ok=True)
+
+# time range for downscaling
+start_date = "2015-01-01"
+end_date = "2018-12-31"
 
 # bounding box for cropping
 bbox = {
@@ -33,28 +39,16 @@ lat_005, lon_005 = reader.get_coords_range(bbox, 0.05)
 lat_025, lon_025 = reader.get_coords_range(bbox, 0.25)
 lat_125, lon_125 = reader.get_coords_range(bbox, 1.25)
 
-
+# predictors to use for training and deploying the downscaling model
 predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 
 
 def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
     sm_var = "sm_" + spatial_res
     try:
-        if spatial_res == "high_res":
-            ndvi_xr_subset = ndvi_xr.sel(
-                time=slice(sm_xr_2downscale.isel(time=t).time.values - np.timedelta64(15, "D"),
-                           sm_xr_2downscale.isel(time=t).time.values + np.timedelta64(15, "D")))
-            ndvi_ts = ndvi_xr_subset.mean("time").to_series()
-
-        else:
-            ndvi_ts = ndvi_xr.isel(time=t).to_series()
-
         sm_2downscale_daily = sm_xr_2downscale.isel(time=t)
-        lst_ts = lst_xr.isel(time=t).to_series()
 
         tmp_df = pd.DataFrame({
-            "ndvi": ndvi_ts,
-            "lst": lst_ts,
             "elevation": dem_xr.to_series(),
             "clay": soil_xr["clay"].to_series(),
             "sand": soil_xr["sand"].to_series(),
@@ -64,6 +58,20 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
             "herbaceous": lc_xr["herbaceous"].to_series(),
             "coarsecci": sm_2downscale_daily.to_series()
         })
+
+        if 'lst' in predictors:
+            lst_ts = lst_xr.isel(time=t).to_series()
+            tmp_df.insert(0, 'lst', lst_ts)
+
+        if 'ndvi' in predictors:
+            if spatial_res == "high_res":
+                ndvi_xr_subset = ndvi_xr.sel(
+                    time=slice(sm_xr_2downscale.isel(time=t).time.values - np.timedelta64(15, "D"),
+                               sm_xr_2downscale.isel(time=t).time.values + np.timedelta64(15, "D")))
+                ndvi_ts = ndvi_xr_subset.mean("time").to_series()
+            else:
+                ndvi_ts = ndvi_xr.isel(time=t).to_series()
+            tmp_df.insert(0, 'ndvi', ndvi_ts)
 
         date = pd.Timestamp(sm_xr_2downscale.time[t].values)
         tmp_df_2downscale = tmp_df.dropna(axis=0)
@@ -120,7 +128,7 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
         downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] > 0.65, 0.65, downscaled_sm_xr[sm_var])
         downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] < 0, 0, downscaled_sm_xr[sm_var])
 
-        # mask pixels with high % of water/urban (/ice)
+        # mask pixels with high % of water/urban/ice
         lc_mask = xr.DataArray(
             data=(lc_xr["urban"].values > 0.5) | (lc_xr["water"].values > 0.5) | (lc_xr["ice"].values > 0.5),
             dims=["lat", "lon"],
@@ -148,61 +156,69 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
 
 
 def downscale_C2M():
-    # 1) ------------------------------------ downscaling to intermediate resolution --------------------------------- #
-    # ---------------------------------------------------------------------------------------------------------------- #
-    # 1.1) training model -------------------------------------------------------------------------------------------- #
+    # 1) downscaling to intermediate resolution ------------------------------------------------------------------------
+
+    # 1.1) open and preprocess SM and dynamic ancillary data -----------------------------------------------------------
+
     spatial_resolution = "medium_res"
 
     sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
-    sm_xr_125 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled_coarse.nc').sortby('lat')
+    sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025["sm"], bbox).sel(time=slice(start_date, end_date))
+    sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
 
+    # coarsen CCI SM to 1.25° for training the C2M model
+    sm_xr_125 = coarsen_by_factor_5(sm_xr_025)
+
+    ndvi_xr = lst_xr = xr.DataArray(dims=["time"], coords={"time": sm_xr_025.time.values})
+    ndvi_xr_005 = ndvi_xr_025 = lst_xr_005 = lst_xr_025 = None
+
+    if 'ndvi' in predictors:
+        ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
+        ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
+        log_ancillary_data(ndvi_dataset, outpath)
+        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr["ndvi"], bbox)
+        ndvi_xr = ndvi_xr.interp(time=sm_xr_025.time.values)  # interpolate to daily resolution
+        # ndvi_xr = ndvi_xr.rolling(time=30, center=True).mean()  # smooth with rolling window
+        ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
+        ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
+        ndvi_xr_025 = preprocess.coarsen_by_factor_5(ndvi_xr_005)
+
+    if 'lst' in predictors:
+        lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
+        filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
+        lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
+        log_ancillary_data(lst_dataset, outpath)
+        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr["lst"], bbox).sel(time=slice(start_date, end_date))
+        lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
+        lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
+        lst_xr_025 = preprocess.coarsen_by_factor_5(lst_xr_005)
+
+    # Temporal masking NDVI and LST to match CCI-SM temporal coverage
+    ndvi_xr, lst_xr, sm_xr_025 = xr.align(ndvi_xr, lst_xr, sm_xr_025, join='inner', exclude=["lat", "lon"])
+
+    # 1.2) open and preprocess static ancillary data -------------------------------------------------------------------
+
+    # open ancillary datasets
     lc_xr = reader.read_lc(datapath / 'CLC' / 'europe', spatial_resolution)
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', spatial_resolution)
     dem_xr = reader.read_dem(datapath / 'CopDEM', spatial_resolution)
 
-    ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
-    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
-
-    lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
-    filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
-    lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
-
-    log_ancillary_data(ndvi_dataset, outpath)
-    log_ancillary_data(lst_dataset, outpath)
-
-    sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
-    sm_xr_125 = preprocess.spatial_masking_to_bbox(sm_xr_125, bbox)
+    # crop datasets to bounding box
     lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
     soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
     dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
-    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
-    lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
 
     # interpolate datasets to exact coordinates
-    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
-    lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
     lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
     soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
     dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
-    sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
-    sm_xr_125 = sm_xr_125.interp(lat=lat_125, lon=lon_125)
 
-    lst_xr = lst_xr["lst"]
-    ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
-
-    # Temporal masking NDVI and LST to match CCI-SM temporal coverage
-    ndvi_xr, lst_xr, sm_xr_025, sm_xr_125 = xr.align(ndvi_xr, lst_xr, sm_xr_025, sm_xr_125,
-                                                     join='inner', exclude=["lat", "lon"])
-
-    # coarsen predictors for training and deployment of the model
-    lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
-    ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
-    lst_xr_025 = preprocess.coarsen_by_factor_5(lst_xr_005)
-    ndvi_xr_025 = preprocess.coarsen_by_factor_5(ndvi_xr_005)
+    # coarsen datasets for training and deployment of the model
     lc_xr_025 = preprocess.coarsen_by_factor_5(lc_xr)
     soil_xr_025 = preprocess.coarsen_by_factor_5(soil_xr)
     dem_xr_025 = preprocess.coarsen_by_factor_5(dem_xr)
 
+    # 1.3) training the model ------------------------------------------------------------------------------------------
     train = True
     if train:
         # train the RF model, and save it for future use
@@ -213,8 +229,7 @@ def downscale_C2M():
 
         ML_downscaling_esaccism.train_downscaling_models(spatial_resolution, outpath)
 
-    # ---------------------------------------------------------------------------------------------------------------- #
-    # 1.2) deploying the model (to be run independently from 1.1) ----------------------------------------------------
+    # 1.4) deploying the model -----------------------------------------------------------------------------------------
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_resolution / 'RFregressor.sav')
 
@@ -224,13 +239,12 @@ def downscale_C2M():
         t_downscale = get_time()
         all_timestamps = range(len(sm_xr_025.time))
         parallel_process = Parallel(n_jobs=25, prefer="threads") \
-            (delayed(downscale_sm)(rf_regr, ndvi_xr_025, lst_xr_025, lc_xr_025, soil_xr_025, dem_xr_025, sm_xr_025["sm"],
-                                   sm_xr_125["sm"].isel(time=t), t, "coarse_res") for t in all_timestamps)
+            (delayed(downscale_sm)(rf_regr, ndvi_xr_025, lst_xr_025, lc_xr_025, soil_xr_025, dem_xr_025, sm_xr_025,
+                                   sm_xr_125.isel(time=t), t, "coarse_res") for t in all_timestamps)
 
         print_time(t_downscale, 'downscale_COARSE', outpath)
 
     sm_xr_005 = sm_xr_025.interp(lat=lat_005, lon=lon_005)
-    sm_xr_005 = sm_xr_005["sm"]
 
     t_downscale = get_time()
 
@@ -238,62 +252,69 @@ def downscale_C2M():
     all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
         (delayed(downscale_sm)(rf_regr, ndvi_xr_005, lst_xr_005, lc_xr, soil_xr, dem_xr, sm_xr_005,
-                               sm_xr_025["sm"].isel(time=t), t, "medium_res") for t in all_timestamps)
+                               sm_xr_025.isel(time=t), t, "medium_res") for t in all_timestamps)
 
     print_time(t_downscale, 'downscale_sm', outpath)
 
 
 def downscale_M2H():
-    # 2) ----------------------------------------- downscaling to high resolution ------------------------------------ #
-    # 2.1) training the model ---------------------------------------------------------------------------------------- #
+    # 2) downscaling to high resolution --------------------------------------------------------------------------------
+
+    # 2.1) open and preprocess SM and dynamic ancillary data -----------------------------------------------------------
+
     spatial_resolution = "high_res"
 
     sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
+    sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025["sm"], bbox).sel(time=slice(start_date, end_date))
+    sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
 
     sm_xr_005 = reader.read_cci005_sm(outpath / 'datasets' / 'medium_res')
     sm_xr_005 = sm_xr_005["sm_medium_res"]
 
-    lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), "medium_res")
-    soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'medium_res')
-    dem_xr = reader.read_dem(datapath / 'CopDEM', 'medium_res')
+    ndvi_xr = lst_xr = xr.DataArray(dims=["time"], coords={"time": sm_xr_025.time.values})
+    ndvi_xr_005 = lst_xr_005 = None
 
-    ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
-    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
+    if 'ndvi' in predictors:
+        ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
+        ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
+        log_ancillary_data(ndvi_dataset, outpath)
+        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr["ndvi"], bbox)
+        ndvi_xr = ndvi_xr.interp(time=sm_xr_025.time.values)  # interpolate to daily resolution
+        # ndvi_xr = ndvi_xr.rolling(time=30, center=True).mean()  # smooth with rolling window
+        ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
+        ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
 
-    lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
-    filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
-    lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
-
-    log_ancillary_data(ndvi_dataset, outpath)
-    log_ancillary_data(lst_dataset, outpath)
-
-    sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025, bbox)
-    lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
-    soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
-    dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
-    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
-    lst_xr = preprocess.spatial_masking_to_bbox(lst_xr, bbox)
-
-    # interpolate datasets to exact coordinates
-    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
-    lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
-    lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
-    soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
-    dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
-    sm_xr_025 = sm_xr_025.interp(lat=lat_025, lon=lon_025)
-
-    lst_xr = lst_xr["lst"]
-    ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
+    if 'lst' in predictors:
+        lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
+        filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
+        lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
+        log_ancillary_data(lst_dataset, outpath)
+        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr["lst"], bbox).sel(time=slice(start_date, end_date))
+        lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
+        lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
 
     # Temporal masking NDVI and LST to match CCI-SM temporal coverage
     ndvi_xr, lst_xr, sm_xr_025, sm_xr_005 = xr.align(ndvi_xr, lst_xr, sm_xr_025, sm_xr_005,
                                                      join='inner', exclude=["lat", "lon"])
 
-    # coarsen predictors for training and deployment of the model
-    lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
-    ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
+    # 2.2) open and preprocess static ancillary data -------------------------------------------------------------------
 
-    # train the RF model, and save it for future use
+    # open ancillary datasets
+    lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), "medium_res")
+    soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'medium_res')
+    dem_xr = reader.read_dem(datapath / 'CopDEM', 'medium_res')
+
+    # crop datasets to bounding box
+    lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
+    soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
+    dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
+
+    # interpolate datasets to exact coordinates
+    lc_xr = lc_xr.interp(lat=lat_005, lon=lon_005)
+    soil_xr = soil_xr.interp(lat=lat_005, lon=lon_005)
+    dem_xr = dem_xr.interp(lat=lat_005, lon=lon_005)
+
+    # 2.3) training the model ------------------------------------------------------------------------------------------
     ML_downscaling_esaccism.extract_training_data(ndvi_xr_005, lst_xr_005,
                                                   dem_xr, soil_xr, lc_xr,
                                                   sm_xr_005, sm_xr_025,
@@ -301,16 +322,19 @@ def downscale_M2H():
 
     ML_downscaling_esaccism.train_downscaling_models(spatial_resolution, outpath)
 
-    # 1.2) deploying the model --------------------------------------------------------------------------------------- #
+    # 2.4) deploying the model -----------------------------------------------------------------------------------------
 
+    # open ancillary datasets in high_res
     lc_xr = reader.read_lc(Path(f'{datapath}/CLC/europe'), "high_res")
     soil_xr = reader.read_soil_properties(datapath / 'SOIL', 'high_res')
     dem_xr = reader.read_dem(datapath / 'CopDEM', 'high_res')
 
+    # crop datasets to bounding box
     lc_xr = preprocess.spatial_masking_to_bbox(lc_xr, bbox)
     soil_xr = preprocess.spatial_masking_to_bbox(soil_xr, bbox)
     dem_xr = preprocess.spatial_masking_to_bbox(dem_xr, bbox)
 
+    # interpolate datasets to exact coordinates
     lc_xr = lc_xr.interp(lat=lat_001, lon=lon_001)
     soil_xr = soil_xr.interp(lat=lat_001, lon=lon_001)
     dem_xr = dem_xr.interp(lat=lat_001, lon=lon_001)

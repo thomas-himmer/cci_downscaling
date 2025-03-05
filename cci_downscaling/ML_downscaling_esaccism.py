@@ -10,11 +10,10 @@ import matplotlib.pyplot as plt
 from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from pathlib import Path
 from cci_downscaling.utils import get_time, print_time
+from downscaling_esaccism import predictors
 
-predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 target = ["sm"]
 scores = ["r2", "neg_root_mean_squared_error"]
-
 
 param_grid_rf = {
     'max_features': Categorical(["sqrt", "log2", None]),  # "auto" is deprecated
@@ -31,12 +30,12 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
 
     if spatial_res == "medium_res":
         # select every 3-rd grid cell, and then randomly select one year, to use as training data
-        lat_values = lc_resampled_xr.lat.values[::3]
-        lon_values = lc_resampled_xr.lon.values[::3]
+        lat_values = sm_xr.lat.values[::3]
+        lon_values = sm_xr.lon.values[::3]
     else:
         # select every 6-th grid cell, and then randomly select one year, to use as training data - to reduce computational time
-        lat_values = lc_resampled_xr.lat.values[::6]
-        lon_values = lc_resampled_xr.lon.values[::6]
+        lat_values = sm_xr.lat.values[::6]
+        lon_values = sm_xr.lon.values[::6]
 
     lon_lat_values = list(itertools.product(lon_values, lat_values))
     year_min = pd.DatetimeIndex([tmin]).year[0]
@@ -58,37 +57,17 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
 
         tmp_clc = lc_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1])
 
-        if ((tmp_clc["urban"].values > 0.5) | (tmp_clc["water"].values > 0.5)
-                | (tmp_clc["ice"].values > 0.5)):
+        # skip pixels with high % of water/urban/ice
+        if (tmp_clc["urban"].values > 0.5) | (tmp_clc["water"].values > 0.5) | (tmp_clc["ice"].values > 0.5):
             continue
         else:
             tmp_dem = dem_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1])
             tmp_soil = soil_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1])
 
-            tmp_ndvi = ndvi_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
-            tmp_ndvi = tmp_ndvi.chunk(chunks=len(tmp_ndvi))
-
-            if len(tmp_ndvi.time) < 37:
-                tmp_ndvi_daily = tmp_ndvi.to_series().resample("D").interpolate().rolling(30,center=True).mean()  # why?
-            else:
-                tmp_ndvi = tmp_ndvi.compute()
-                tmp_ndvi_daily = tmp_ndvi.to_series()
-
-            tmp_lst = lst_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
-            tmp_lst = tmp_lst.chunk(chunks=len(tmp_lst))
-            tmp_lst = tmp_lst.compute()
-            tmp_lst_daily = tmp_lst.to_series()
-
-            if spatial_res == "medium_res":
-                tmp_sm_target = sm_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
-                tmp_sm_coarse_predictor = sm_coarse_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)
-            else:
-                tmp_sm_target = sm_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)
-                tmp_sm_coarse_predictor = sm_coarse_xr["sm"].sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)
+            tmp_sm_target = sm_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
+            tmp_sm_coarse_predictor = sm_coarse_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], method="nearest").sel(time=training_period)
 
             tmp_df = pd.DataFrame({"sm": tmp_sm_target.to_series(),
-                                   "ndvi": tmp_ndvi_daily,
-                                   "lst": tmp_lst_daily,
                                    "elevation": tmp_dem.values,
                                    "clay": tmp_soil["clay"].values,
                                    "sand": tmp_soil["sand"].values,
@@ -106,6 +85,20 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
                                    "year": tmp_year
                                    }, index=pd.date_range(tmp_sm_target.time.min().to_pandas(),
                                                           tmp_sm_target.time.max().to_pandas(), freq="D"))
+
+            if 'lst' in predictors:
+                tmp_lst = lst_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
+                tmp_lst = tmp_lst.chunk(chunks=len(tmp_lst))
+                tmp_lst = tmp_lst.compute()
+                tmp_lst_daily = tmp_lst.to_series()
+                tmp_df.insert(1, 'lst', tmp_lst_daily)
+
+            if 'ndvi' in predictors:
+                tmp_ndvi = ndvi_resampled_xr.sel(lon=tmp_cell[0], lat=tmp_cell[1], time=training_period)
+                tmp_ndvi = tmp_ndvi.chunk(chunks=len(tmp_ndvi))
+                tmp_ndvi = tmp_ndvi.compute()
+                tmp_ndvi_daily = tmp_ndvi.to_series()
+                tmp_df.insert(1, 'ndvi', tmp_ndvi_daily)
 
             tmp_df = tmp_df.dropna(axis=0)
             all_data = pd.concat([all_data, tmp_df])
@@ -233,8 +226,10 @@ def train_downscaling_models(spatial_res, outpath):
 
     # plot feature importance ------------------------------------------------------------------------------------------
     predictors_pdp = predictors.copy()
-    predictors_pdp.append(("ndvi", "lst"))  # tuple for 2-way pdp between ndvi and lst
-    predictors_pdp.append(("coarsecci", "lst"))  # tuple for 2-way pdp between coarse-scale sm and lst
+    if 'ndvi' in predictors:
+        predictors_pdp.append(("coarsecci", "ndvi"))  # tuple for 2-way pdp between coarse-scale sm and ndvi
+    if 'lst' in predictors:
+        predictors_pdp.append(("coarsecci", "lst"))  # tuple for 2-way pdp between coarse-scale sm and lst
 
     fig, axs = plt.subplots(1,1, figsize=(4,4))
 
