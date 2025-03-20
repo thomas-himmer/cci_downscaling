@@ -86,30 +86,36 @@ def plot_sm_coverage():
 
 
 def plot_ndvi_correlation(lst_xr, obs_time):
-    ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
-    ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
+    out_file = output_dir / 'lst-ndvi_corr.nc'
+    if out_file.is_file():
+        corr = xr.open_dataset(out_file).to_dataarray()
+    else:
+        ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
+        ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
 
-    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
+        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr, bbox)
 
-    lat_001, lon_001 = reader.get_coords_range(bbox, 0.01)
-    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
-    lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
+        lat_001, lon_001 = reader.get_coords_range(bbox, 0.01)
+        ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
+        lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
 
-    ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
+        ndvi_xr = preprocess.get_daily_observations(ndvi_xr["ndvi"])
 
-    # temporal masking NDVI to LST
-    tmin = max(ndvi_xr.time[0].values, lst_xr.time[0].values)
-    tmax = min(ndvi_xr.time[-1].values, lst_xr.time[-1].values)
-    ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
+        # temporal masking NDVI to LST
+        tmin = max(ndvi_xr.time[0].values, lst_xr.time[0].values)
+        tmax = min(ndvi_xr.time[-1].values, lst_xr.time[-1].values)
+        ndvi_xr = ndvi_xr.loc[dict(time=slice(tmin, tmax))]
 
-    corr = xr.corr(lst_xr, ndvi_xr, dim='time')
+        corr = xr.corr(lst_xr, ndvi_xr, dim='time')
+        corr.to_netcdf(output_dir / 'lst-ndvi_corr.nc')
 
+    cmap = 'Spectral'
     plot(
         corr,
-        output_dir, f"lst_ndvi_corr_{bbox['region']}_{obs_time}_gapfilled",
+        output_dir, f"lst-ndvi_corr_{bbox['region']}_{cmap}",
         None, f'CORRELATION between MODIS ({obs_time}) LST and NDVI', cbar_title='Pearson correlation [-]',
         cbar_maxticks=False,
-        cmap='viridis'
+        cmap=cmap
     )
 
 
@@ -129,4 +135,4 @@ def explore_lst_ndvi():
 
 if __name__ == '__main__':
     sns.set_theme()
-    plot_sm_coverage()
+    explore_lst_ndvi()
