@@ -1,6 +1,9 @@
 import os
+from pathlib import Path
+
 import xarray as xr
 import numpy as np
+import pandas as pd
 from cci_downscaling.preprocess import preprocess
 
 datapath = os.path.join("../../..", "datasets")
@@ -80,6 +83,21 @@ def crop_ndvi(cop_path, outpath):
 
         print(str(count))
         count += 1
+
+
+def split_ndvi():
+    ndvi_xr = xr.open_dataset(Path(f'{datapath}/NDVI/NDVI_Copernicus_1km_ts_interp_noext.nc'))
+    outpath = Path(f'{datapath}/NDVI/NDVI_Copernicus_1km_ts_interp_noext')
+
+    for date in ndvi_xr.ndvi.time.values:
+        try:
+            ndvi_daily = ndvi_xr.ndvi.sel(time=date).compute()
+            ndvi_daily.to_netcdf(
+                outpath / f'{pd.to_datetime(date).strftime("%Y-%m-%d")}.nc',
+                encoding={'ndvi': {'zlib': True, 'complevel': 6}}
+            )
+        except Exception as e:
+            print(e)
 
 
 def preprocess_cop():
