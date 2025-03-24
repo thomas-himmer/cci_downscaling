@@ -6,7 +6,128 @@ import numpy as np
 import glob
 import rsroot
 from cci_downscaling.preprocess import preprocess
+from cci_downscaling.utils import log_ancillary_data
 from pathlib import Path
+
+
+def read_cci005_sm(sm_path):
+    filenames = glob.glob(str(sm_path) + "/*.nc")
+
+    ccism = xr.open_mfdataset(filenames, combine="nested", concat_dim="time")  # my change! : combine="nested"
+    ccism["lat"] = ccism.lat.astype(np.float64)
+    ccism["lon"] = ccism.lon.astype(np.float64)
+    ccism = round_coords(ccism)
+
+    return ccism.sortby("time")
+
+
+def read_ndvi(datapath, ndvi_dataset, outpath, bbox, time_coords, lat_001, lon_001):
+    if '.nc' in ndvi_dataset:
+        ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
+    else:
+        filenames_ndvi = glob.glob(f"{datapath}/NDVI/{ndvi_dataset}/*.nc")
+        ndvi_xr = xr.open_mfdataset(filenames_ndvi, preprocess=add_time_dim_ndvi, concat_dim="time", combine="nested")
+    log_ancillary_data(ndvi_dataset, outpath)
+    ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr["ndvi"], bbox)
+    ndvi_xr = ndvi_xr.interp(time=time_coords)  # interpolate to daily resolution
+    # ndvi_xr = ndvi_xr.rolling(time=30, center=True).mean()  # smooth with rolling window
+    ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
+    return ndvi_xr
+
+
+def read_lst(datapath, lst_dataset, outpath, bbox, start_date, end_date, lat_001, lon_001):
+    filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
+    lst_xr = xr.open_mfdataset(filenames_lst, preprocess=add_time_dim_lst, concat_dim="time", combine="nested")
+    log_ancillary_data(lst_dataset, outpath)
+    lst_xr = preprocess.spatial_masking_to_bbox(lst_xr["lst"], bbox).sel(time=slice(start_date, end_date))
+    lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
+    return lst_xr
+
+
+def read_lc(clc_path, spatial_res):
+    lc = xr.open_dataset(os.path.join(clc_path, f"lc_{spatial_res}"))
+
+    keys = list(lc.keys())
+    lc = lc.rename({k: v for (k, v) in zip(keys, [x.lower() for x in keys])})
+
+    lc = lc.assign_coords({"lat": np.round(lc.lat+0.005,3).values, "lon": np.round(lc.lon+0.005,3).values})
+
+    return lc
+
+
+def read_soil_properties(soilgrids_path, spatial_res):
+
+    clay = xr.open_dataset(Path(f'{soilgrids_path}/clay_{spatial_res}.nc'))['Band1']
+    sand = xr.open_dataset(Path(f'{soilgrids_path}/sand_{spatial_res}.nc'))['Band1']
+    oc = xr.open_dataset(Path(f'{soilgrids_path}/soc_{spatial_res}.nc'))['Band1']
+
+    """
+    clay = xr.where(clay>0, clay, np.nan)
+    clay = xr.where(clay<100, clay, np.nan)
+    sand = xr.where(sand>0, sand, np.nan)
+    sand = xr.where(sand<100, sand, np.nan)
+    oc = xr.where(oc>0, oc, np.nan)
+    oc = xr.where(oc<300, oc, np.nan)
+    """
+
+    soil = xr.merge([clay.rename("clay"), sand.rename("sand"), oc.rename("oc")])
+    soil = soil.assign_coords({"lat": np.round(soil.lat+0.005,3).values,
+                                      "lon": np.round(soil.lon+0.005,3).values})
+    return soil
+
+
+def read_dem(dem_path, spatial_res):
+
+    dem = xr.open_dataset(Path(f'{dem_path}/dem_{spatial_res}.nc'))['Band1']
+    dem = dem.rename("dem")
+    dem = dem.assign_coords({"lat": np.round(dem.lat + 0.005, 3).values,
+                               "lon": np.round(dem.lon + 0.005, 3).values})
+
+    return dem
+
+
+def get_coords_range(bbox, resolution):
+    # round to 2 decimals because of floating point errors
+    lat_range = np.arange(bbox['min_lat'], bbox['max_lat'], resolution).round(2)
+    lon_range = np.arange(bbox['min_lon'], bbox['max_lon'], resolution).round(2)
+    return lat_range, lon_range
+
+
+def round_coords(data_xr):
+    data_xr = data_xr.assign_coords(lon=data_xr.lon.round(2), lat=data_xr.lat.round(2))
+    return data_xr
+
+
+def add_time_dim_ndvi(xda, original_naming=False):
+    """Add time dimension from filename when using open_mfdataset."""
+    file_path = Path(xda.encoding["source"])
+    file_name = file_path.stem
+    if original_naming:
+        date_str = file_name.split('_')[3]
+        year, month, day = date_str[:4], date_str[4:6], date_str[6:8]
+        dt = datetime.strptime(f'{year}-{month}-{day}', '%Y-%m-%d')
+    else:
+        dt = datetime.strptime(file_name, '%Y-%m-%d')
+
+    dt = pd.to_datetime(dt)
+    xda = xda.expand_dims(time=[dt])
+    return xda
+
+
+def add_time_dim_lst(xda):
+    """Add time dimension from filename when using open_mfdataset."""
+    file_path = Path(xda.encoding["source"])
+    file_name = file_path.stem
+    dt = pd.to_datetime(file_name)
+
+    xda = xda.expand_dims(time=[dt])
+    return xda
+
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# ---------------------------------------- LEGACY CODE from Luca Zappa -------------------------------------------------
+# ----------------------------------------------------------------------------------------------------------------------
 
 
 def read_eumetsat_4_gapsfilling(eumetsatdc_path):
@@ -69,6 +190,7 @@ def read_preprocessed_eumetsat_ndvi(ndvi_path):
     ndvi_xr = ndvi_xr.rename({"__xarray_dataarray_variable__": "ndvi"})
     return ndvi_xr
 
+
 def read_eumetsat_ndvi(eumetsatdc_path, time_limit):
 
     ndvipath = os.path.join(eumetsatdc_path, "NDVI")
@@ -121,95 +243,6 @@ def read_cci_sm(ccism_path, gapfilled=False):
     return ccism
 
 
-def read_cci005_sm(sm_path):
-    filenames = glob.glob(str(sm_path) + "/*.nc")
-
-    ccism = xr.open_mfdataset(filenames, combine="nested", concat_dim="time")  # my change! : combine="nested"
-    ccism["lat"] = ccism.lat.astype(np.float64)
-    ccism["lon"] = ccism.lon.astype(np.float64)
-    ccism = round_coords(ccism)
-
-    return ccism.sortby("time")
-
-
-def read_lc(clc_path, spatial_res):
-    lc = xr.open_dataset(os.path.join(clc_path, f"lc_{spatial_res}"))
-
-    keys = list(lc.keys())
-    lc = lc.rename({k: v for (k, v) in zip(keys, [x.lower() for x in keys])})
-
-    lc = lc.assign_coords({"lat": np.round(lc.lat+0.005,3).values, "lon": np.round(lc.lon+0.005,3).values})
-
-    return lc
-
-
-def read_soil_properties(soilgrids_path, spatial_res):
-
-    clay = xr.open_dataset(Path(f'{soilgrids_path}/clay_{spatial_res}.nc'))['Band1']
-    sand = xr.open_dataset(Path(f'{soilgrids_path}/sand_{spatial_res}.nc'))['Band1']
-    oc = xr.open_dataset(Path(f'{soilgrids_path}/soc_{spatial_res}.nc'))['Band1']
-
-    """
-    clay = xr.where(clay>0, clay, np.nan)
-    clay = xr.where(clay<100, clay, np.nan)
-    sand = xr.where(sand>0, sand, np.nan)
-    sand = xr.where(sand<100, sand, np.nan)
-    oc = xr.where(oc>0, oc, np.nan)
-    oc = xr.where(oc<300, oc, np.nan)
-    """
-
-    soil = xr.merge([clay.rename("clay"), sand.rename("sand"), oc.rename("oc")])
-    soil = soil.assign_coords({"lat": np.round(soil.lat+0.005,3).values,
-                                      "lon": np.round(soil.lon+0.005,3).values})
-    return soil
-
-
-def read_dem(dem_path, spatial_res):
-
-    dem = xr.open_dataset(Path(f'{dem_path}/dem_{spatial_res}.nc'))['Band1']
-    dem = dem.rename("dem")
-    dem = dem.assign_coords({"lat": np.round(dem.lat + 0.005, 3).values,
-                               "lon": np.round(dem.lon + 0.005, 3).values})
-
-    return dem
-
-
-def get_coords_range(bbox, resolution):
-    # round to 2 decimals because of floating point errors
-    lat_range = np.arange(bbox['min_lat'], bbox['max_lat'], resolution).round(2)
-    lon_range = np.arange(bbox['min_lon'], bbox['max_lon'], resolution).round(2)
-    return lat_range, lon_range
-
-
-def round_coords(data_xr):
-    data_xr = data_xr.assign_coords(lon=data_xr.lon.round(2), lat=data_xr.lat.round(2))
-    return data_xr
-
-
-def add_time_dim_ndvi(xda):
-    """Add time dimension from filename when using open_mfdataset."""
-    file_path = Path(xda.encoding["source"])
-    file_name = file_path.stem
-    date_str = file_name.split('_')[3]
-    year, month, day = date_str[:4], date_str[4:6], date_str[6:8]
-    dt = datetime.strptime(f'{year}-{month}-{day}', '%Y-%m-%d')
-    dt = pd.to_datetime(dt)
-
-    xda = xda.expand_dims(time=[dt])
-    return xda
-
-
-def add_time_dim_lst(xda):
-    """Add time dimension from filename when using open_mfdataset."""
-    file_path = Path(xda.encoding["source"])
-    file_name = file_path.stem
-    dt = pd.to_datetime(file_name)
-
-    xda = xda.expand_dims(time=[dt])
-    return xda
-
-
-# TODO: get daily mean LST !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 def preprocess_lst():
     lstpath = os.path.join(rsroot.r, "Datapool", "EUM_DC", "01_raw", "datasets", "vegetation_drought", "LST")
 
@@ -345,7 +378,6 @@ def preprocess_dem_2():
     return None
 
 
-
 def preprocess_soil_properties_2():
     high_res_reference = xr.open_rasterio(os.path.join(rsroot.x, "staff", "lz", "waterline", "downscaling", "datasets", "EUMETSAT_DC","ndvi_1km.tif"))
     medium_res_reference = xr.open_rasterio(os.path.join(rsroot.x, "staff", "lz", "waterline", "downscaling", "datasets", "EUMETSAT_DC","lst_5km.tif"))
@@ -373,7 +405,6 @@ def preprocess_soil_properties_2():
         tmp_medium_res.to_netcdf(os.path.join(rsroot.x, "staff", "lz", "waterline", "downscaling", "datasets", "SOIL", v+ "_medium_res.nc"))
 
     return None
-
 
 
 def preprocess_lc_2():

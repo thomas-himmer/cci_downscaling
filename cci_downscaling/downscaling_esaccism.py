@@ -42,6 +42,12 @@ lat_125, lon_125 = reader.get_coords_range(bbox, 1.25)
 # predictors to use for training and deploying the downscaling model
 predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
 
+# directory or .nc-file to use for NDVI dataset
+ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext'
+
+# directory to use for LST dataset
+lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
+
 
 def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
     sm_var = "sm_" + spatial_res
@@ -173,23 +179,12 @@ def downscale_C2M():
     ndvi_xr_005 = ndvi_xr_025 = lst_xr_005 = lst_xr_025 = None
 
     if 'ndvi' in predictors:
-        ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
-        ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
-        log_ancillary_data(ndvi_dataset, outpath)
-        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr["ndvi"], bbox)
-        ndvi_xr = ndvi_xr.interp(time=sm_xr_025.time.values)  # interpolate to daily resolution
-        # ndvi_xr = ndvi_xr.rolling(time=30, center=True).mean()  # smooth with rolling window
-        ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
+        ndvi_xr = reader.read_ndvi(datapath, ndvi_dataset, outpath, bbox, sm_xr_025.time.values, lat_001, lon_001)
         ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
         ndvi_xr_025 = preprocess.coarsen_by_factor_5(ndvi_xr_005)
 
     if 'lst' in predictors:
-        lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
-        filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
-        lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
-        log_ancillary_data(lst_dataset, outpath)
-        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr["lst"], bbox).sel(time=slice(start_date, end_date))
-        lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
+        lst_xr = reader.read_lst(datapath, lst_dataset, outpath, bbox, start_date, end_date, lat_001, lon_001)
         lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
         lst_xr_025 = preprocess.coarsen_by_factor_5(lst_xr_005)
 
@@ -275,22 +270,11 @@ def downscale_M2H():
     ndvi_xr_005 = lst_xr_005 = None
 
     if 'ndvi' in predictors:
-        ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext.nc'
-        ndvi_xr = xr.open_dataset(datapath / 'NDVI' / ndvi_dataset)
-        log_ancillary_data(ndvi_dataset, outpath)
-        ndvi_xr = preprocess.spatial_masking_to_bbox(ndvi_xr["ndvi"], bbox)
-        ndvi_xr = ndvi_xr.interp(time=sm_xr_025.time.values)  # interpolate to daily resolution
-        # ndvi_xr = ndvi_xr.rolling(time=30, center=True).mean()  # smooth with rolling window
-        ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
+        ndvi_xr = reader.read_ndvi(datapath, ndvi_dataset, outpath, bbox, sm_xr_025.time.values, lat_001, lon_001)
         ndvi_xr_005 = preprocess.coarsen_by_factor_5(ndvi_xr)
 
     if 'lst' in predictors:
-        lst_dataset = 'seamless_1km_Ebro_daytime_LST_2015-2018'
-        filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
-        lst_xr = xr.open_mfdataset(filenames_lst, preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
-        log_ancillary_data(lst_dataset, outpath)
-        lst_xr = preprocess.spatial_masking_to_bbox(lst_xr["lst"], bbox).sel(time=slice(start_date, end_date))
-        lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
+        lst_xr = reader.read_lst(datapath, lst_dataset, outpath, bbox, start_date, end_date, lat_001, lon_001)
         lst_xr_005 = preprocess.coarsen_by_factor_5(lst_xr)
 
     # Temporal masking NDVI and LST to match CCI-SM temporal coverage

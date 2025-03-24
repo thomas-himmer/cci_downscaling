@@ -88,6 +88,7 @@ def crop_ndvi(cop_path, outpath):
 def split_ndvi():
     ndvi_xr = xr.open_dataset(Path(f'{datapath}/NDVI/NDVI_Copernicus_1km_ts_interp_noext.nc'))
     outpath = Path(f'{datapath}/NDVI/NDVI_Copernicus_1km_ts_interp_noext')
+    outpath.mkdir(parents=True, exist_ok=True)
 
     for date in ndvi_xr.ndvi.time.values:
         try:
