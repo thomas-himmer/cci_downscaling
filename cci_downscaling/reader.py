@@ -129,7 +129,7 @@ def read_cci005_sm(sm_path):
     ccism["lon"] = ccism.lon.astype(np.float64)
     ccism = round_coords(ccism)
 
-    return ccism
+    return ccism.sortby("time")
 
 
 def read_lc(clc_path, spatial_res):
