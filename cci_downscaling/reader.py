@@ -32,16 +32,17 @@ def read_ndvi(datapath, ndvi_dataset, outpath, bbox, time_coords, lat_001, lon_0
     ndvi_xr = ndvi_xr.interp(time=time_coords)  # interpolate to daily resolution
     # ndvi_xr = ndvi_xr.rolling(time=30, center=True).mean()  # smooth with rolling window
     ndvi_xr = ndvi_xr.interp(lat=lat_001, lon=lon_001)
-    return ndvi_xr
+    return ndvi_xr.compute()
 
 
 def read_lst(datapath, lst_dataset, outpath, bbox, start_date, end_date, lat_001, lon_001):
     filenames_lst = glob.glob(f"{datapath}/LST/gapfilled/{lst_dataset}/*.nc")
     lst_xr = xr.open_mfdataset(filenames_lst, preprocess=add_time_dim_lst, concat_dim="time", combine="nested")
     log_ancillary_data(lst_dataset, outpath)
-    lst_xr = preprocess.spatial_masking_to_bbox(lst_xr["lst"], bbox).sel(time=slice(start_date, end_date))
+    lst_xr = preprocess.spatial_masking_to_bbox(lst_xr["lst"], bbox)
+    lst_xr = lst_xr.sel(time=slice(start_date, end_date))
     lst_xr = lst_xr.interp(lat=lat_001, lon=lon_001)
-    return lst_xr
+    return lst_xr.compute()
 
 
 def read_lc(clc_path, spatial_res):
