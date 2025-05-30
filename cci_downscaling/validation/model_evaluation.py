@@ -44,7 +44,7 @@ def plot_ds_pred_vs_ds_true(ds_pred, ds_true, output_dir, scatter=False):
 
     plt.xlabel('Original 0.25° SM')
     plt.ylabel('Predicted 0.25° SM')
-    plt.title(f'Predicted SM vs Original SM (0.25°) [$R^2$ = {round(r2, 3)}]')
+    plt.title(f'Predicted SM vs Original SM (0.25°) [$R^2$ = {round(r2, 3)}, N = {len(true_values_clean)}]')
     plt.plot([true_values_clean.min(), true_values_clean.max()],
              [true_values_clean.min(), true_values_clean.max()],
              color='red', linestyle='dashed', label='1:1 line')
@@ -55,7 +55,7 @@ def plot_ds_pred_vs_ds_true(ds_pred, ds_true, output_dir, scatter=False):
 
 
 def main():
-    version_dir = '../../../results/v33_ebro_gapfilled_LST+NDVI'
+    version_dir = '../../../results/v51_ebro_east_test'
     data_dir = f'{version_dir}/datasets/coarse_res'
 
     filenames = glob.glob(data_dir + "/*.nc")
@@ -64,8 +64,6 @@ def main():
 
     cci_path = Path('../../../datasets/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
     sm_xr_025 = xr.open_dataset(cci_path).sortby('lat')
-
-    sm_xr_025 = sm_xr_025.interp(lat=sm_xr_025_pred.lat.values, lon=sm_xr_025_pred.lon.values)
     sm_xr_025 = sm_xr_025['sm']
 
     output_dir = Path(f'{version_dir}/plots/ML_downscaling')
