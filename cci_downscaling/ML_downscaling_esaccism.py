@@ -1,3 +1,5 @@
+import traceback
+
 import pandas as pd
 import numpy as np
 from skopt import BayesSearchCV
@@ -44,9 +46,8 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
     np.random.shuffle(years)
     all_data = pd.DataFrame(columns=target+predictors+["lat","lon","year"])
 
-    print("len:", len(lon_lat_values))
+    print(f"extracting training data for {len(lon_lat_values)} pixels.")
     for i in range(len(lon_lat_values)):
-        print("i:", i)
         tmp_cell = lon_lat_values[i]
         tmp_year = years[i]
 
@@ -116,17 +117,21 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for var in all_data.columns:
-        plt.figure(figsize=(4,3))
-        sns.histplot(
-            pd.Series(all_data[var]), kde=True,
-            color='darkblue', line_kws={'linewidth': 2},
-            stat="density", kde_kws=dict(cut=3),
-            alpha=.3, edgecolor=(1, 1, 1, .3)
-        )
-        #plt.title(var)
-        plt.tight_layout()
-        plt.savefig(output_dir / f"distribution_training_set_{var}.png", dpi=350)
-        plt.close()
+        try:
+            plt.figure(figsize=(4,3))
+            sns.histplot(
+                pd.Series(all_data[var]), kde=True,
+                color='darkblue', line_kws={'linewidth': 2},
+                stat="density", kde_kws=dict(cut=3),
+                alpha=.3, edgecolor=(1, 1, 1, .3)
+            )
+            #plt.title(var)
+            plt.tight_layout()
+            plt.savefig(output_dir / f"distribution_training_set_{var}.png", dpi=350)
+            plt.close()
+        except Exception as ex:
+            print(ex)
+            print(traceback.format_exc())
 
     import cartopy.crs as ccrs
 
@@ -149,12 +154,13 @@ def read_training_data(spatial_res, inpath):
     return all_data
 
 
-def train_downscaling_models(spatial_res, outpath):
+def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
 
     all_data = read_training_data(spatial_res, outpath)
 
     # when dealing with the medium-to-high resolution (0.05° to 0.01°) downscaling, select only 33% of the data because of computational time
-    if spatial_res == "high_res":
+    if sample_training_data:
+        print("sampling 33% of training data.")
         all_data = all_data.sample(frac=.33)
 
         output_dir = Path(f'{outpath}/csv/{spatial_res}')
@@ -165,6 +171,7 @@ def train_downscaling_models(spatial_res, outpath):
     Y_r = np.ravel(Y)
 
     # -------------------------- random forest --------------------------
+    print("tuning hyperparameters.")
     # 1) hyperparameter tuning
     hp_opt_rf = BayesSearchCV(RandomForestRegressor(n_jobs=12), param_grid_rf, n_iter=30, scoring="r2", cv=3, n_jobs=3)
 
@@ -191,6 +198,7 @@ def train_downscaling_models(spatial_res, outpath):
 
     # ------------------------------------------------------------------------------------------------------------------
     # train the RF model using all available data, and save them for later use
+    print("training RF regressor.")
 
     t_train = get_time()
     rf_regr.fit(X, Y)

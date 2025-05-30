@@ -12,12 +12,7 @@ from pathlib import Path
 
 def read_cci005_sm(sm_path):
     filenames = glob.glob(str(sm_path) + "/*.nc")
-
     ccism = xr.open_mfdataset(filenames, combine="nested", concat_dim="time")  # my change! : combine="nested"
-    ccism["lat"] = ccism.lat.astype(np.float64)
-    ccism["lon"] = ccism.lon.astype(np.float64)
-    ccism = round_coords(ccism)
-
     return ccism.sortby("time")
 
 
@@ -46,12 +41,10 @@ def read_lst(datapath, lst_dataset, outpath, bbox, start_date, end_date, lat_001
 
 
 def read_lc(clc_path, spatial_res):
-    lc = xr.open_dataset(os.path.join(clc_path, f"lc_{spatial_res}"))
+    lc = xr.open_dataset(clc_path / f"lc_{spatial_res}.nc")
 
     keys = list(lc.keys())
     lc = lc.rename({k: v for (k, v) in zip(keys, [x.lower() for x in keys])})
-
-    lc = lc.assign_coords({"lat": np.round(lc.lat+0.005,3).values, "lon": np.round(lc.lon+0.005,3).values})
 
     return lc
 
@@ -72,26 +65,27 @@ def read_soil_properties(soilgrids_path, spatial_res):
     """
 
     soil = xr.merge([clay.rename("clay"), sand.rename("sand"), oc.rename("oc")])
-    soil = soil.assign_coords({"lat": np.round(soil.lat+0.005,3).values,
-                                      "lon": np.round(soil.lon+0.005,3).values})
     return soil
 
 
 def read_dem(dem_path, spatial_res):
-
     dem = xr.open_dataset(Path(f'{dem_path}/dem_{spatial_res}.nc'))['Band1']
     dem = dem.rename("dem")
-    dem = dem.assign_coords({"lat": np.round(dem.lat + 0.005, 3).values,
-                               "lon": np.round(dem.lon + 0.005, 3).values})
-
     return dem
 
 
-def get_coords_range(bbox, resolution):
+def get_coords_range_bbox(bbox, resolution):
     # round to 2 decimals because of floating point errors
     lat_range = np.arange(bbox['min_lat'], bbox['max_lat'], resolution).round(2)
     lon_range = np.arange(bbox['min_lon'], bbox['max_lon'], resolution).round(2)
     return lat_range, lon_range
+
+
+def get_coords_range_xr(xr_dataset, res):
+    # round to 3 decimals because of floating point errors
+    lon_range = np.arange(xr_dataset.lon.values.min(), xr_dataset.lon.values.max() + res, res).round(3)
+    lat_range = np.arange(xr_dataset.lat.values.min(), xr_dataset.lat.values.max() + res, res).round(3)
+    return lon_range, lat_range
 
 
 def round_coords(data_xr):
