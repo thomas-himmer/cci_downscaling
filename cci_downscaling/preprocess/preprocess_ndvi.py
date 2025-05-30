@@ -4,10 +4,11 @@ from pathlib import Path
 import xarray as xr
 import numpy as np
 import pandas as pd
+import regionmask
+
 from cci_downscaling.preprocess import preprocess
 
 datapath = os.path.join("../../..", "datasets")
-
 
 def interpolate_ndvi(ndvi_xr, outpath):
     # 1.1 interpolate nans over time dimension (with extrapolation)
@@ -101,6 +102,36 @@ def split_ndvi():
             print(e)
 
 
+def mask_oceans():
+    ndvi_dir = 'NDVI_Copernicus_1km_ts_interp_noext'
+    ndvi_path = Path(datapath) / 'NDVI' / ndvi_dir
+    out_dir = ndvi_dir + '_landmasked_cropped'
+    out_path = Path(datapath) / 'NDVI' / out_dir
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    bbox = {
+        'region': 'Mediterranean',
+        'min_lon': -10,
+        'max_lon': 20,
+        'min_lat': 36,
+        'max_lat': 46
+    }
+
+    for ncfile in os.listdir(ndvi_path):
+        ds = xr.open_dataset(ndvi_path / ncfile)
+
+        # Create land mask (True for land, False for ocean)
+        land_mask = regionmask.defined_regions.natural_earth_v5_0_0.land_50.mask(ds).notnull()
+
+        # Apply mask to all data variables
+        ds_land = ds.where(land_mask)
+
+        ds_cropped = preprocess.spatial_masking_to_bbox(ds_land, bbox)
+
+        # Save masked dataset
+        ds_cropped.to_netcdf(out_path / ncfile, encoding={'ndvi': {'zlib': True, 'complevel': 6}})
+
+
 def preprocess_cop():
     in_path = f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km_skand_test.nc'
     out_path = f'{datapath}/NDVI/NEW/NDVI_Copernicus_1km_skand_test_ts_interp_noext.nc'
@@ -118,4 +149,4 @@ def preprocess_cop():
 
 
 if __name__ == '__main__':
-    preprocess_cop()
+    mask_oceans()
