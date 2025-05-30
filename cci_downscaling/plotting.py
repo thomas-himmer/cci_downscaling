@@ -68,7 +68,7 @@ def plot_daily(data_dir, output_dir, col_name, sup_title, file_name=None, time_i
     plot(data_xr, output_dir, file_name, sup_title, cbar_reversed=True, cmap='plasma')
 
 
-def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
+def plot_annual_mean(col_name, data_dir, output_dir, sup_title):
     filenames = glob.glob(str(data_dir) + "/*.nc")
     data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")
 
@@ -76,7 +76,7 @@ def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
     data = data.resample(time='1Y').mean(dim='time')
 
     for year in data.time.values:
-        data_xr = data[f'sm_{spatial_res}'].sel(time=year)
+        data_xr = data[col_name].sel(time=year)
         year_str = pd.to_datetime(year).year
 
         plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}', cbar_reversed=True, cmap='plasma')
@@ -84,8 +84,9 @@ def plot_annual_mean(spatial_res, data_dir, output_dir, sup_title):
 
 def plot_sm_coverage(version_dir, spatial_res):
     data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
+    col_name = "sm_" + '_'.join(spatial_res.split('_')[:2])
     filenames = glob.glob(str(data_dir) + "/*.nc")
-    data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")[f'sm_{spatial_res}']
+    data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")[col_name]
 
     coverage = data.notnull().sum(dim='time') / len(data.time) * 100
 
@@ -102,23 +103,24 @@ def plot_sm_coverage(version_dir, spatial_res):
 
 
 def plot_sm_results(version_dir, spatial_res):
-    sup_title = f'ESA CCI SM (0.0{"1" if spatial_res == "high_res" else "5"}°)'
+    col_name = "sm_" + '_'.join(spatial_res.split('_')[:2])
+    sup_title = f'ESA CCI SM (0.0{"1" if col_name == "sm_high_res" else "5"}°)'
     data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
 
     daily = True
     if daily:
         output_dir = Path(f'{version_dir}/plots/daily/{spatial_res}')
         output_dir.mkdir(parents=True, exist_ok=True)
-        filenames = sorted(os.listdir(Path(f'{version_dir}/datasets/{spatial_res}')))
+        filenames = sorted(os.listdir(data_dir))
         days = filenames[:3] + filenames[-3:]
         for day in days:
-            plot_daily(data_dir, output_dir, f'sm_{spatial_res}', sup_title, file_name=day)
+            plot_daily(data_dir, output_dir, col_name, sup_title, file_name=day)
 
     annual = True
     if annual:
         output_dir = Path(f'{version_dir}/plots/annual/{spatial_res}')
         output_dir.mkdir(parents=True, exist_ok=True)
-        plot_annual_mean(spatial_res, data_dir, output_dir, sup_title)
+        plot_annual_mean(col_name, data_dir, output_dir, sup_title)
 
 
 def plot_downscaling_comparison(version_dir):
@@ -314,11 +316,11 @@ def plot_nc():
 def main():
     sns.set_theme()
 
-    version_dir = '../../results/v33_ebro_gapfilled_LST+NDVI'
-    spatial_res = 'high_res'
+    version_dir = '../../results/v52_ebro_east_test'
+    spatial_res = 'medium_res'
     plot_sm_results(version_dir, spatial_res)
     plot_sm_coverage(version_dir, spatial_res)
-    plot_sm_timeseries(version_dir, spatial_res)
+    #plot_sm_timeseries(version_dir, spatial_res)
 
 
 if __name__ == '__main__':
