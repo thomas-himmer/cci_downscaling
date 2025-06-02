@@ -12,11 +12,13 @@ from pathlib import Path
 from scipy.stats import pearsonr
 from ismn.interface import ISMN_Interface
 
+from cci_downscaling.preprocess.preprocess import spatial_masking, temporal_masking
 from cci_downscaling.validation.metrics import bias, aad, ubrmsd
 
 
-SPAIN_NETWORKS = ["IPE", "REMEDHUS", "SMOSMANIA", "VAS", "XMS-CAT"]
-PO_NETWORKS = ["UMSOL", "STEMS", "LABFLUX"]
+SPAIN_NETWORKS = ["IPE", "REMEDHUS", "VAS", "XMS-CAT"]
+FRANCE_NETWORKS = ["SMOSMANIA", "COSMOS", "FR_Aqui"]
+ITALY_NETWORKS = ["UMSOL", "STEMS", "LABFLUX", "UMBRIA", "HYDROL-NET_PERUGIA"]
 
 # There are 2 ways to find the relevant data for your application:
 
@@ -213,6 +215,52 @@ def compute_and_plot_metrics():
 
         metrics_df = pd.read_csv(metric_path, index_col='sensor_id')
         plot_station_metrics_scatter(metrics_df, metric_name, metric_path.stem, version_dir, spatial_res)
+
+
+def compute_and_plot_metrics_HR():
+    network = SPAIN_NETWORKS + FRANCE_NETWORKS + ITALY_NETWORKS
+    network_label = 'Ebro_east'  # define label for multiple networks
+
+    metric_name = 'pearson_r'
+
+    path_ismn = Path('../../../datasets/ISMN/v20240314/Spain')
+    reader = ISMN_Interface(path_ismn, network=network)
+    sensor_data_all = read_ismn_by_filters(reader)
+
+    version_dir = f'../../../results/v47_ebro_east_test'
+    spatial_res = 'high_res'
+
+    output_dir = Path(f"{version_dir}/metrics/ISMN")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    metric_path = output_dir / f"{network_label}_{metric_name}_{spatial_res}.csv"
+
+    filenames = glob.glob(f'{version_dir}/datasets/{spatial_res}/*.nc')
+    cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
+    sm_xr = cci_sm_downscaled[f'sm_{spatial_res}'].compute()
+
+    metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
+    metrics_df.to_csv(metric_path, index=False)
+
+    metrics_df = pd.read_csv(metric_path, index_col='sensor_id')
+    plot_station_metrics_scatter(metrics_df, metric_name, metric_path.stem, version_dir, spatial_res)
+
+    compute_CCI_metrics = True
+    if compute_CCI_metrics:
+        cci_path = f'../../../datasets/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc'
+        metric_path = output_dir / f"{network_label}_{metric_name}_CCI.csv"
+
+        cci_xr = xr.open_dataset(cci_path)['sm']
+
+        # mask to HR reference dataset
+        cci_xr = spatial_masking(cci_xr, cci_sm_downscaled)
+        cci_xr = temporal_masking(cci_xr, cci_sm_downscaled)
+
+        metrics_df = compute_station_metrics(cci_xr, sensor_data_all, metric_name)
+        metrics_df.to_csv(metric_path, index=False)
+
+        metrics_df = pd.read_csv(metric_path, index_col='sensor_id')
+        plot_station_metrics_scatter(metrics_df, metric_name, metric_path.stem, version_dir, 'CCI')
 
 
 def plot_station_metrics_distribution(file_paths, dataset_names, metric_name, metric_title, filepath):
