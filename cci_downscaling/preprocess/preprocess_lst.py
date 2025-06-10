@@ -11,7 +11,7 @@ from osgeo import gdal
 
 from cci_downscaling import reader
 
-datapath = Path('../../../datasets/LST')
+datapath = Path('../../../datasets/LST/gapfilled')
 
 
 def list_datasets():
@@ -66,11 +66,10 @@ def load_subset_save_dataset():
 
 
 def compute_day_night_flux():
-    region = 'Ebro'
-    dataset_id = 'esacci.LST.day.L3C.LST.MODIS.Terra.MODIST.3-00.'
+    dataset_id = 'seamless_1km_Mediterranean_OBS_LST_2014-2020'  # observation time placeholder OBS
 
-    filenames_lst_day = glob.glob(f"{datapath}/{dataset_id}DAY/{region}/*.nc")
-    filenames_lst_night = glob.glob(f"{datapath}/{dataset_id}NIGHT/{region}/*.nc")
+    filenames_lst_day = glob.glob(f"{datapath}/{dataset_id.replace('OBS', 'daytime')}/*.nc")
+    filenames_lst_night = glob.glob(f"{datapath}/{dataset_id.replace('OBS', 'nighttime')}/*.nc")
 
     lst_xr_day = xr.open_mfdataset(filenames_lst_day,
                                    preprocess=reader.add_time_dim_lst, concat_dim="time", combine="nested")
@@ -79,15 +78,55 @@ def compute_day_night_flux():
 
     lst_xr_flux = lst_xr_day - lst_xr_night
 
-    outpath = datapath / (dataset_id + 'FLUX') / region
+    outpath = datapath / dataset_id.replace('OBS', 'day-night-flux')
     outpath.mkdir(parents=True, exist_ok=True)
 
-    for date in lst_xr_flux.lst.time.values:
+    for date in lst_xr_flux.time.values:
         try:
-            lst_daily = lst_xr_flux.lst.sel(time=date).compute()
-            lst_daily.to_netcdf(outpath / f'{pd.to_datetime(date).strftime("%Y-%m-%d")}.nc')
+            lst_daily = lst_xr_flux.sel(time=date).compute()
+            lst_daily.to_netcdf(outpath / f'{pd.to_datetime(date).strftime("%Y-%m-%d")}.nc',
+                                format="NETCDF4", encoding={"lst": {'zlib': True, 'complevel': 6}})
         except Exception as e:
             print(e)
+
+
+def compute_day_night_flux_per_file():
+    dataset_id = 'seamless_1km_Mediterranean_OBS_LST_2014-2020'  # observation time placeholder OBS
+    day_dir = datapath / dataset_id.replace('OBS', 'daytime')
+    night_dir = datapath / dataset_id.replace('OBS', 'nighttime')
+    flux_dir = datapath / dataset_id.replace('OBS', 'day-night_flux')
+    flux_dir.mkdir(parents=True, exist_ok=True)
+
+    for day_file in sorted(day_dir.glob("*.nc")):
+        date_str = day_file.stem  # Extract YYYY-MM-DD
+        night_file = night_dir / f"{date_str}.nc"
+        flux_file = flux_dir / f"{date_str}.nc"
+
+        day_ds = xr.open_dataset(day_file)
+        night_ds = xr.open_dataset(night_file)
+
+        flux_data = day_ds["lst"] - night_ds["lst"]
+
+        flux_ds = xr.Dataset(
+            {"lst": flux_data},
+            coords=day_ds.coords
+        )
+
+        flux_ds.attrs = day_ds.attrs.copy()
+        flux_ds["lst"].attrs = day_ds["lst"].attrs.copy()
+        flux_ds["lst"].attrs.update({"long_name": "Land Surface Temperature Flux"})
+
+        flux_ds.to_netcdf(
+            flux_file,
+            format="NETCDF4",
+            encoding={"lst": {"zlib": True, "complevel": 6}}
+        )
+
+        day_ds.close()
+        night_ds.close()
+        flux_ds.close()
+
+        print(f"saved: {flux_file.name}")
 
 
 def preprocess_gapfilled_lst():
@@ -172,7 +211,7 @@ def crop_gapfilled_lst_to_europe():
 
 
 def main():
-    preprocess_gapfilled_lst()
+    compute_day_night_flux_per_file()
 
 
 if __name__ == '__main__':
