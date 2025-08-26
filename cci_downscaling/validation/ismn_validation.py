@@ -86,10 +86,19 @@ def get_median_metric_station_ts(version_dir, spatial_res, ismn_path):
     median_station = metrics.loc[metrics[metric_name] == median].squeeze()
     lon, lat = median_station.lon, median_station.lat
 
-    reader = ISMN_Interface(ismn_path / network, network=SPAIN_NETWORKS if region == 'ebro' else PO_NETWORKS)
+    reader = ISMN_Interface(ismn_path / network, network=SPAIN_NETWORKS if region == 'ebro' else ITALY_NETWORKS)
     sensor_data_all = read_ismn_by_filters(reader, (lon, lat))
 
     return [sensor for sensor in sensor_data_all if sensor[-1] == median_station.sensor_id][0]
+
+
+def get_nearest_station_ts(lon, lat, ismn_path):
+    network = "Spain"
+
+    reader = ISMN_Interface(ismn_path / network, network=SPAIN_NETWORKS)
+    sensor_data_all = read_ismn_by_filters(reader, (lon, lat))
+
+    return sensor_data_all[0]
 
 
 def compute_station_metrics(sm_xr, sensor_data_all, metric_name):
@@ -170,10 +179,11 @@ def plot_station_metrics_scatter(metrics_df, metric_name, filename, version_dir,
 
 
 def compute_and_plot_metrics():
-    spatial_res = 'high_res'  # use coarse_res for CCI or medium_res/high_res for downscaled versions
+    spatial_res = 'coarse_res'  # use coarse_res for CCI or medium_res/high_res for downscaled versions
+    spatial_res_name = spatial_res + ''    # + '_no_rescaling'
 
-    network = SPAIN_NETWORKS
-    network_label = f"{network if isinstance(network, str) else 'SPAIN'}"  # define label for multiple networks
+    network = SPAIN_NETWORKS + FRANCE_NETWORKS + ITALY_NETWORKS
+    network_label = f"{network if isinstance(network, str) else 'Ebro_east'}"  # define label for multiple networks
 
     metric_name = 'pearson_r'
 
@@ -186,28 +196,30 @@ def compute_and_plot_metrics():
     cci_dir = '../../../datasets/ESA_CCI_SM_GAPFILLED'
     cci_path = f'{cci_dir}/esa_cci_sm_gapfilled.nc'
 
-    versions = ['v35_ebro_NDVI', 'v32_ebro_LST+NDVI', 'v33_ebro_gapfilled_LST+NDVI', 'v36_ebro_gapfilled_LST']
+    versions = ['v47_ebro_east_test']
 
     for version in ['CCI'] if spatial_res == 'coarse_res' else versions:
         print('\n' + f' VERSION: {version} '.center(50, '*'))
 
         version_dir = cci_dir if spatial_res == 'coarse_res' else f'../../../results/{version}'
 
-        data_dir = f'{version_dir}/datasets/{spatial_res}'
+        data_dir = f'{version_dir}/datasets/{spatial_res_name}'
         output_dir = Path(f"{version_dir}/metrics/ISMN")
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        metric_path = output_dir / f"{network_label}_{metric_name}_{spatial_res}_t_masked.csv"
+        metric_path = output_dir / f"{network_label}_{metric_name}_{spatial_res_name}.csv"
 
         if compute_metric:
             if spatial_res == 'coarse_res':
                 sm_xr = xr.open_dataset(cci_path)['sm']
-                min_year, max_year = 2015, 2018
-                sm_xr = sm_xr.sel(time=sm_xr.time.dt.year.isin(range(min_year, max_year + 1)))
+                filenames_medium = glob.glob(f'../../../results/{versions[0]}/datasets/medium_res/*.nc')
+                cci_sm_downscaled = xr.open_mfdataset(filenames_medium, concat_dim="time", combine="nested").sortby('time')
+                sm_xr = spatial_masking(sm_xr, cci_sm_downscaled)
+                sm_xr = temporal_masking(sm_xr, cci_sm_downscaled)
             else:
                 filenames = glob.glob(data_dir + "/*.nc")
                 cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
-                sm_xr = cci_sm_downscaled[f'sm_{spatial_res}']
+                sm_xr = cci_sm_downscaled[f'sm_{spatial_res}'].compute()
 
             metrics_df = compute_station_metrics(sm_xr, sensor_data_all, metric_name)
 
@@ -347,8 +359,26 @@ def plot_multiple_ds_metrics():
     plot_station_metrics_distribution(metric_paths, ds_names, metric_name, metric_title, filepath)
 
 
+def plot_multiple_resolution_metrics():
+    resolutions = ['coarse_res', 'medium_res', 'medium_res_no_rescaling', 'high_res', 'high_res_no_rescaling']
+    network = 'Ebro_east'
+    metric_title = 'Pearson_R'
+    metric_name = metric_title.lower()
+
+    version = 'v47_ebro_east_test'
+    version_dir = f'../../../results/{version}'
+    metric_paths = [f'{version_dir}/metrics/ISMN/{network}_{metric_name}_{res}.csv' for res in resolutions]
+
+    output_dir = Path(f'{version_dir}/plots/ISMN')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{metric_name}_{network}_multiple_resolution"
+    filepath = output_dir / filename
+
+    plot_station_metrics_distribution(metric_paths, resolutions, metric_name, metric_title, filepath)
+
+
 
 if __name__ == '__main__':
     sns.set_theme(font_scale=1.2)
 
-    plot_multiple_ds_metrics()
+    plot_multiple_resolution_metrics()
