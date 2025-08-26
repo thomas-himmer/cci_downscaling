@@ -3,7 +3,8 @@ import os
 
 import matplotlib.pyplot as plt
 import matplotlib as mpl
-from matplotlib import ticker
+import numpy as np
+from matplotlib import ticker, colors
 import seaborn as sns
 import cartopy.crs as ccrs
 import pandas as pd
@@ -20,7 +21,7 @@ datapath = os.path.join("../..", "datasets")
 
 
 def plot(data_xr, output_dir, filename, sup_title, title=None,
-         cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='plasma',
+         cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='smecv_sm',
          **kwargs):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
@@ -313,8 +314,33 @@ def plot_nc():
     plot_daily(data_dir, output_dir, 'sm', 'esa_cci_sm_gapfilled.nc')
 
 
+def smecv_sm(N: int = 256, set_over_under: bool = True) \
+        -> colors.LinearSegmentedColormap:
+    """
+    Default Colormap for soil moisture in CCI and C3S
+    Brown-Yellow-Blue
+    """
+    steps = np.array([[134, 80, 16],
+                      [164, 117, 13],
+                      [219, 190, 24],
+                      [250, 249, 156],
+                      [144, 202, 240],
+                      [4, 145, 251],
+                      [8, 83, 211],
+                      [13, 37, 161]]) / 255.
+    cmap = colors.LinearSegmentedColormap.from_list('smecv_sm', steps, N=N)
+
+    if set_over_under:
+        cmap.set_under(np.array([112, 65, 12]) / 255)
+        cmap.set_over(np.array([7, 25, 106]) / 255)
+
+    return cmap
+
+
 def main():
     sns.set_theme()
+    smecv_sm_cmap = smecv_sm()
+    plt.colormaps.register(cmap=smecv_sm_cmap, name='smecv_sm')
 
     version_dir = '../../results/v52_ebro_east_test'
     spatial_res = 'medium_res'
