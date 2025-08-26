@@ -3,9 +3,8 @@ from pathlib import Path
 import joblib
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import shap
-
-from cci_downscaling.ML_downscaling_esaccism import read_training_data
 
 
 def plot_summary(model, X, output_dir):
@@ -35,17 +34,18 @@ def plot_waterfall(model, X, output_dir):
 
 
 def read_train_data(spatial_res, outpath, predictors):
-    all_data = read_training_data(spatial_res, outpath)
-
-    # when dealing with the medium-to-high resolution (0.05° to 0.01°) downscaling, select only 33% of the data because of computational time
-    if spatial_res == "high_res":
-        all_data = all_data.sample(frac=.33)
+    data_path = outpath / 'csv' / spatial_res
+    if (data_path / 'training_data_sampled.csv').is_file():
+        all_data = pd.read_csv(data_path / 'training_data_sampled.csv')
+    else:
+        all_data = pd.read_csv(data_path / 'training_data.csv')
 
     return all_data[predictors]
 
+
 def main():
     predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
-    outpath = Path('../../../results/v33_ebro_gapfilled_LST+NDVI')
+    outpath = Path('../../../results/Mediterranean_v1')
     spatial_res = 'medium_res'
 
     X = read_train_data(spatial_res, outpath, predictors)
