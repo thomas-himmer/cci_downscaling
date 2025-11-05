@@ -12,23 +12,23 @@ def coarsen_sm():
     cci125_xr.to_netcdf(datapath / "esa_cci_sm_gapfilled_coarse.nc")
 
 
-def preprocess_sm_anomalies():
+def preprocess_sm_original_images():
     # Define base directory and target years
-    base_dir = Path(r"M:\Projects\CCIplus_Soil_Moisture\07_data\ESA_CCI_SM_v09.1_GAPFILLED\COMBINED\gapfill_abs\07_ts2img")
+    base_dir = Path(r"M:\Datapool\ESA_CCI_SM\01_raw\ESA_CCI_SM_v09.1\daily_images\passive_gapfilled")
     years = range(2014, 2021)
 
     # Build a list of all NetCDF file paths
     nc_files = []
     for year in years:
         year_dir = base_dir / str(year)
-        pattern = "ESACCI-SOILMOISTURE-L3S-SSMV-COMBINED_GAPFILLED-*-fv09.1r1.nc"
+        pattern = "ESACCI-SOILMOISTURE-L3S-SSMV-PASSIVE_GAPFILLED-*-fv09.1.nc"
         nc_files.extend(sorted(year_dir.glob(pattern)))
 
     # Open all NetCDF files as a single xarray dataset
     ds = xr.open_mfdataset(nc_files, combine='by_coords')
 
-    # Extract 'sm_anomaly' variable
-    sm_anomaly = ds['sm_anomaly']
+    # Extract variable, e.g. 'sm' or 'sm_anomaly'
+    sm_var = ds['sm']
 
     bbox = {
         'region': 'Europe',
@@ -37,14 +37,14 @@ def preprocess_sm_anomalies():
         'min_lat': 35,
         'max_lat': 72
     }
-    sm_anomaly_cropped = preprocess.spatial_masking_to_bbox(sm_anomaly, bbox)
+    sm_var_cropped = preprocess.spatial_masking_to_bbox(sm_var, bbox)
 
     # Save to NetCDF
-    sm_anomaly_cropped.to_netcdf(datapath / "esa_cci_sm_gapfilled_anomalies_2014-2020.nc")
+    sm_var_cropped.to_netcdf(datapath / "esa_cci_sm_gapfilled_passive.nc")
 
 
 def main():
-    preprocess_sm_anomalies()
+    preprocess_sm_original_images()
 
 
 if __name__ == '__main__':
