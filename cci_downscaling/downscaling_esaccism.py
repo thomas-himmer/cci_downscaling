@@ -18,7 +18,7 @@ from cci_downscaling.utils import get_time, print_time
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/v51_ebro_east_test')
+outpath = Path('../../results/Spain_v8_passive')
 outpath.mkdir(parents=True, exist_ok=True)
 
 # time range for downscaling
@@ -27,28 +27,28 @@ end_date = "2020-12-30"
 
 # bounding box for cropping
 bbox = {
-        'region': 'Ebro_east',
-        'min_lon': -2,
-        'max_lon': 6,
-        'min_lat': 41,
-        'max_lat': 45
+        'region': 'Spain',
+        'min_lon': -6,
+        'max_lon': 2,
+        'min_lat': 36,
+        'max_lat': 44
     }
 
 # config variables
-plot_ancillary = True   # whether to plot ancillary datasets for bbox
+plot_ancillary = False   # whether to plot ancillary datasets for bbox
 train = True    # whether to train the downscaling model or use the existing one
 model_eval = True   # whether to downscale 1.25° to 0.25° for evaluation of model accuracy
-rescale_to_coarse = True    # whether to rescale the downscaled average to coarse resolution
-sample_training_data_M2H = False    # whether to reduce training data size in the M2H model by sampling
+rescale_to_coarse = False    # whether to rescale the downscaled average to coarse resolution
+sample_training_data_M2H = True    # whether to reduce training data size in the M2H model by sampling
 
 # predictors to use for training and deploying the downscaling model
-predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
+predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarse_cci"]
 
 # directory or .nc-file to use for NDVI dataset
 ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext_landmasked_cropped'
 
 # directory to use for LST dataset
-lst_dataset = 'seamless_1km_Europe_daytime_LST_2014-2020_cropped'
+lst_dataset = 'seamless_1km_Mediterranean_daytime_LST_2014-2020'
 
 lc_path = Path('CLC/europe_landmasked_cropped')
 
@@ -67,7 +67,7 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
             "cropland": lc_xr["cropland"].to_series(),
             "forest": lc_xr["forest"].to_series(),
             "herbaceous": lc_xr["herbaceous"].to_series(),
-            "coarsecci": sm_2downscale_daily.to_series()
+            "coarse_cci": sm_2downscale_daily.to_series()
         })
 
         if 'lst' in predictors:
@@ -120,25 +120,29 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
         downscaled_sm_xr[sm_var] = downscaled_sm_full
 
         if rescale_to_coarse:
-            # make sure that the average of high-resolution data is equal to coarse resolution
-            new_lon = sm_xr_coarse_res.lon.values
-            new_lat = sm_xr_coarse_res.lat.values
+            window_size = 5
+            # A small constant to prevent division by zero
+            epsilon = 1e-10
 
-            resampled_xr = downscaled_sm_xr[sm_var].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
-            resampled_xr = resampled_xr.interp(lat=new_lat, lon=new_lon, method="nearest")
-            resampled_xr = resampled_xr.interp(lat=downscaled_sm_xr[sm_var].lat.values, lon=downscaled_sm_xr[sm_var].lon.values, method="nearest")
-            rescaling_factors2 = (downscaled_sm_xr[sm_var] / resampled_xr)
+            # 1. Create a smoothed version of the high-res prediction using a moving average
+            smoothed_pred = downscaled_sm_xr[sm_var].rolling(
+                {"lon": window_size, "lat": window_size},
+                center=True,
+                min_periods=1
+            ).mean()
 
-            rescaling_factors = (sm_xr_coarse_res / resampled_xr)
-            new_lon = downscaled_sm_xr[sm_var].lon.values
-            new_lat = downscaled_sm_xr[sm_var].lat.values
-            rescaling_factors = rescaling_factors.interp(lat=new_lat, lon=new_lon, method="nearest",
-                                                         kwargs={"fill_value": "extrapolate"})
+            # 2. Interpolate the coarse "truth" data to the high-res grid ('linear' for a smooth transition)
+            truth_hr = sm_xr_coarse_res.interp(
+                lat=downscaled_sm_xr.lat,
+                lon=downscaled_sm_xr.lon,
+                method="linear"
+            )
 
-            rescaling_factors = rescaling_factors.transpose("lat", "lon")
+            # 3. Calculate the bias factor map
+            bias_factors = truth_hr / (smoothed_pred + epsilon)
 
-            downscaled_sm_xr[sm_var] = downscaled_sm_xr[sm_var].rolling({"lon": 5, "lat": 5}, center=True, min_periods=1).mean()
-            downscaled_sm_xr[sm_var] = downscaled_sm_xr[sm_var] * rescaling_factors2 * rescaling_factors
+            # 4. Apply the bias correction to the original, detailed prediction
+            downscaled_sm_xr[sm_var] = downscaled_sm_xr[sm_var] * bias_factors
 
         downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] > 0.65, 0.65, downscaled_sm_xr[sm_var])
         downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] < 0, 0, downscaled_sm_xr[sm_var])
