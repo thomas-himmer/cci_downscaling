@@ -6,24 +6,17 @@ from skopt import BayesSearchCV
 from skopt.space import Categorical, Integer
 import itertools
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import GroupKFold
 import joblib
 import seaborn as sns
 import matplotlib.pyplot as plt
 from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from pathlib import Path
 from cci_downscaling.utils import get_time, print_time
-from downscaling_esaccism import predictors
+from cci_downscaling.downscaling_esaccism import predictors
+
 
 target = ["sm"]
-scores = ["r2", "neg_root_mean_squared_error"]
-
-param_grid_rf = {
-    'max_features': Categorical(["sqrt", "log2", None]),  # "auto" is deprecated
-    'n_estimators': Integer(5,200),
-    'min_samples_split': Integer(2,50),
-    'min_samples_leaf': Integer(2,50),
-    'criterion': Categorical(['absolute_error', 'squared_error']),
-}
 
 
 def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr, soil_resampled_xr, lc_resampled_xr, sm_xr, sm_coarse_xr, spatial_res, outpath=False):
@@ -80,7 +73,7 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
                                    "ice": tmp_clc["ice"].values,
                                    "urban": tmp_clc["urban"].values,
                                    "water": tmp_clc["water"].values,
-                                   "coarsecci": tmp_sm_coarse_predictor.to_series(),
+                                   "coarse_cci": tmp_sm_coarse_predictor.to_series(),
                                    "lat": tmp_cell[1],
                                    "lon": tmp_cell[0],
                                    "year": tmp_year
@@ -170,15 +163,35 @@ def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
     Y = all_data[target]
     Y_r = np.ravel(Y)
 
-    # -------------------------- random forest --------------------------
+    # Create spatial groups for GroupKFold
+    num_groups = 5
+    X['spatial_group'] = pd.cut(all_data['lon'], bins=num_groups, labels=False) + \
+                         pd.cut(all_data['lat'], bins=num_groups, labels=False) * num_groups
+    groups = X['spatial_group'].values
+    X.drop(columns=['spatial_group'], inplace=True)
+
+    # hyperparameter tuning
+    param_grid_rf = {
+        'max_depth': Integer(10, 80),
+        'min_samples_leaf': Integer(1, 50),
+        'max_features': Categorical(["sqrt", "log2"]),
+        'criterion': Categorical(['absolute_error', 'squared_error']),
+    }
+
+    hp_opt_rf = BayesSearchCV(
+        estimator=RandomForestRegressor(n_estimators=400, n_jobs=1, random_state=42),
+        search_spaces=param_grid_rf,
+        n_iter=60,
+        scoring="r2",
+        cv=GroupKFold(n_splits=num_groups),
+        random_state=42,
+        n_jobs=15
+    )
+
     print("tuning hyperparameters.")
-    # 1) hyperparameter tuning
-    hp_opt_rf = BayesSearchCV(RandomForestRegressor(n_jobs=12), param_grid_rf, n_iter=30, scoring="r2", cv=3, n_jobs=3)
-
     t_opt = get_time()
-    hp_opt_rf.fit(X, Y_r)
+    hp_opt_rf.fit(X, Y_r, groups=groups)
     print_time(t_opt, 'BayesSearchCV.fit', outpath)
-
 
     output_dir = Path(f'{outpath}/downscaling_models/{spatial_res}')
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -186,31 +199,31 @@ def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
     pd.DataFrame(hp_opt_rf.best_params_, index=[0]).to_csv(output_dir / "RF_best_params.csv")
     joblib.dump(hp_opt_rf.best_params_, output_dir / "RF_best_params.sav")
 
+    # read the best hyperparameters and create RF model
+    params = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RF_best_params.sav')
+    rf_regr = RandomForestRegressor(n_estimators=400,
+                                    max_depth=params["max_depth"],
+                                    min_samples_leaf=params["min_samples_leaf"],
+                                    max_features=params["max_features"],
+                                    criterion=params["criterion"],
+                                    n_jobs=15,
+                                    random_state=42)
 
-    # read best hyperparameter setting for each model
-    # -------------------------- random forest --------------------------
-    rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RF_best_params.sav')
-    rf_regr = RandomForestRegressor(criterion=rf_regr["criterion"], max_features=rf_regr["max_features"],
-                                    min_samples_leaf=rf_regr["min_samples_leaf"],
-                                    min_samples_split=rf_regr["min_samples_split"],
-                                    n_estimators=rf_regr["n_estimators"],
-                                    n_jobs=30)
-
-    # ------------------------------------------------------------------------------------------------------------------
-    # train the RF model using all available data, and save them for later use
+    # train the RF model using all available data
     print("training RF regressor.")
-
     t_train = get_time()
     rf_regr.fit(X, Y)
     print_time(t_train, 'RandomForestRegressor.fit', outpath)
 
+    # save the trained model
     pd.DataFrame(rf_regr.get_params(), index=[0]).to_csv(output_dir / "RF_used_params.csv")
     joblib.dump(rf_regr, outpath / 'downscaling_models' / spatial_res / 'RFregressor.sav')
 
     rf_regr = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RFregressor.sav')
-    # plot Permutation Importance --------------------------------------------------------------------------------------
-    # (from https://scikit-learn.org/stable/auto_examples/inspection/plot_permutation_importance.html)
-    # 1) using the entire training dataset
+
+    # plot Permutation Importance using the entire training dataset
+    # from https://scikit-learn.org/stable/auto_examples/inspection/plot_permutation_importance.html)
+    scores = ["r2", "neg_root_mean_squared_error"]
     result = permutation_importance(rf_regr, X=X, y=Y, scoring=scores, n_jobs=20)
     fig, axs = plt.subplots(1, 2, figsize=(12,5))
     for i in range(len(scores)):
@@ -232,15 +245,9 @@ def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
     plt.savefig(output_dir / "permutation_importance", dpi=350)
     plt.close()
 
-    # plot feature importance ------------------------------------------------------------------------------------------
-    predictors_pdp = predictors.copy()
-    if 'ndvi' in predictors:
-        predictors_pdp.append(("coarsecci", "ndvi"))  # tuple for 2-way pdp between coarse-scale sm and ndvi
-    if 'lst' in predictors:
-        predictors_pdp.append(("coarsecci", "lst"))  # tuple for 2-way pdp between coarse-scale sm and lst
-
     fig, axs = plt.subplots(1,1, figsize=(4,4))
 
+    # plot feature importance
     pd.Series(
         rf_regr.feature_importances_,
         index=rf_regr.feature_names_in_
@@ -251,15 +258,13 @@ def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
     plt.savefig(output_dir / "feature_importance", dpi=350)
     plt.close()
 
-    # plot partial dependences -----------------------------------------------------------------------------------------
+    # plot partial dependences
     fig, axs = plt.subplots(figsize=(14, 10))
-    display = PartialDependenceDisplay.from_estimator(rf_regr, X, predictors_pdp,
+    display = PartialDependenceDisplay.from_estimator(rf_regr, X, predictors,
                                                       line_kw={"color":"tomato"},
                                                       ax=axs,
-                                                      n_cols=4,
+                                                      n_cols=5,
                                                       percentiles=(0,1))
     plt.tight_layout()
     plt.savefig(output_dir / "partial_dependences", dpi=350)
     plt.close()
-
-    return None
