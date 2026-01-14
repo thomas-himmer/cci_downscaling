@@ -108,6 +108,8 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
 
     output_dir = Path(f'{outpath}/plots/ML_downscaling/{spatial_res}')
     output_dir.mkdir(parents=True, exist_ok=True)
+    dist_training_set_dir = output_dir / 'distribution_training_set'
+    dist_training_set_dir.mkdir(parents=True, exist_ok=True)
 
     for var in all_data.columns:
         try:
@@ -120,7 +122,7 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
             )
             #plt.title(var)
             plt.tight_layout()
-            plt.savefig(output_dir / f"distribution_training_set_{var}.png", dpi=350)
+            plt.savefig(dist_training_set_dir / f"distribution_{var}.png", dpi=350)
             plt.close()
         except Exception as ex:
             print(ex)
@@ -130,7 +132,8 @@ def extract_training_data(ndvi_resampled_xr, lst_resampled_xr, dem_resampled_xr,
 
     fig, axs = plt.subplots(1, 1, figsize=(10, 5), subplot_kw={'projection': ccrs.PlateCarree()})
 
-    sc = plt.scatter(all_data["lon"], all_data["lat"],  s=1.5, c=all_data["year"], marker="o")
+    sc_size = 3 if spatial_res == "medium_res" else 2
+    sc = plt.scatter(all_data["lon"], all_data["lat"],  s=sc_size, c=all_data["year"], marker="o")
     plt.colorbar(sc)
     axs.coastlines()
 
@@ -163,45 +166,54 @@ def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
     Y = all_data[target]
     Y_r = np.ravel(Y)
 
-    # Create spatial groups for GroupKFold
-    num_groups = 5
-    X['spatial_group'] = pd.cut(all_data['lon'], bins=num_groups, labels=False) + \
-                         pd.cut(all_data['lat'], bins=num_groups, labels=False) * num_groups
-    groups = X['spatial_group'].values
-    X.drop(columns=['spatial_group'], inplace=True)
-
-    # hyperparameter tuning
-    param_grid_rf = {
-        'max_depth': Integer(10, 80),
-        'min_samples_leaf': Integer(1, 50),
-        'max_features': Categorical(["sqrt", "log2"]),
-        'criterion': Categorical(['absolute_error', 'squared_error']),
-    }
-
-    hp_opt_rf = BayesSearchCV(
-        estimator=RandomForestRegressor(n_estimators=400, n_jobs=1, random_state=42),
-        search_spaces=param_grid_rf,
-        n_iter=60,
-        scoring="r2",
-        cv=GroupKFold(n_splits=num_groups),
-        random_state=42,
-        n_jobs=15
-    )
-
-    print("tuning hyperparameters.")
-    t_opt = get_time()
-    hp_opt_rf.fit(X, Y_r, groups=groups)
-    print_time(t_opt, 'BayesSearchCV.fit', outpath)
+    n_est_fixed = 300  # static value of n_estimators to use for tuning as well as training
 
     output_dir = Path(f'{outpath}/downscaling_models/{spatial_res}')
-    output_dir.mkdir(parents=True, exist_ok=True)
+    best_params_file = output_dir / 'RF_best_params.sav'
+    if not best_params_file.is_file():
+        # hyperparameter tuning
+        print("tuning hyperparameters.")
 
-    pd.DataFrame(hp_opt_rf.best_params_, index=[0]).to_csv(output_dir / "RF_best_params.csv")
-    joblib.dump(hp_opt_rf.best_params_, output_dir / "RF_best_params.sav")
+        # Create spatial groups for GroupKFold
+        num_groups = 5
+        X['spatial_group'] = pd.cut(all_data['lon'], bins=num_groups, labels=False) + \
+                             pd.cut(all_data['lat'], bins=num_groups, labels=False) * num_groups
+        groups = X['spatial_group'].values
+        X.drop(columns=['spatial_group'], inplace=True)
+
+        # define parameter grid
+        param_grid_rf = {
+            'max_depth': Integer(10, 80),
+            'min_samples_leaf': Integer(1, 50),
+            'max_features': Categorical(["sqrt", "log2"]),
+            'criterion': Categorical(['absolute_error', 'squared_error']),
+        }
+
+        # set up parameter search
+        hp_opt_rf = BayesSearchCV(
+            estimator=RandomForestRegressor(n_estimators=n_est_fixed, n_jobs=3, random_state=42),
+            search_spaces=param_grid_rf,
+            n_iter=50,
+            scoring="r2",
+            cv=GroupKFold(n_splits=num_groups),
+            random_state=42,
+            n_jobs=15,
+            verbose=5,
+        )
+
+        # start parameter search
+        t_opt = get_time()
+        hp_opt_rf.fit(X, Y_r, groups=groups)
+        print_time(t_opt, 'BayesSearchCV.fit', outpath)
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        pd.DataFrame(hp_opt_rf.best_params_, index=[0]).to_csv(output_dir / "RF_best_params.csv")
+        joblib.dump(hp_opt_rf.best_params_, output_dir / "RF_best_params.sav")
 
     # read the best hyperparameters and create RF model
-    params = joblib.load(outpath / 'downscaling_models' / spatial_res / 'RF_best_params.sav')
-    rf_regr = RandomForestRegressor(n_estimators=400,
+    params = joblib.load(best_params_file)
+    rf_regr = RandomForestRegressor(n_estimators=n_est_fixed,
                                     max_depth=params["max_depth"],
                                     min_samples_leaf=params["min_samples_leaf"],
                                     max_features=params["max_features"],
