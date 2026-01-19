@@ -7,17 +7,41 @@ import numpy as np
 from matplotlib import ticker, colors
 import seaborn as sns
 import cartopy.crs as ccrs
+import geopandas as gpd
 import pandas as pd
 import xarray as xr
 from pathlib import Path
 
-from scipy.stats import pearsonr
-from sklearn.metrics import mean_squared_error
-
 from cci_downscaling.preprocess import preprocess
-from cci_downscaling.validation.ismn_validation import get_median_metric_station_ts, get_nearest_station_ts
+from cci_downscaling.validation.ismn_validation import get_median_metric_station_ts
 
 datapath = os.path.join("../..", "datasets")
+
+# define SM colormap
+def smecv_sm(N: int = 256, set_over_under: bool = True) -> colors.LinearSegmentedColormap:
+    """
+    Default Colormap for soil moisture in CCI and C3S
+    Brown-Yellow-Blue
+    """
+    steps = np.array([[134, 80, 16],
+                      [164, 117, 13],
+                      [219, 190, 24],
+                      [250, 249, 156],
+                      [144, 202, 240],
+                      [4, 145, 251],
+                      [8, 83, 211],
+                      [13, 37, 161]]) / 255.
+    cmap = colors.LinearSegmentedColormap.from_list('smecv_sm', steps, N=N)
+
+    if set_over_under:
+        cmap.set_under(np.array([112, 65, 12]) / 255)
+        cmap.set_over(np.array([7, 25, 106]) / 255)
+
+    return cmap
+
+sns.set_theme()
+smecv_sm_cmap = smecv_sm()
+plt.colormaps.register(cmap=smecv_sm_cmap, name='smecv_sm')
 
 
 def plot(data_xr, output_dir, filename, sup_title, title=None,
@@ -66,7 +90,7 @@ def plot_daily(data_dir, output_dir, col_name, sup_title, file_name=None, time_i
 
     data_xr = data[col_name].isel(time=time_index)
 
-    plot(data_xr, output_dir, file_name, sup_title, cbar_reversed=True, cmap='plasma')
+    plot(data_xr, output_dir, file_name, sup_title)
 
 
 def plot_annual_mean(col_name, data_dir, output_dir, sup_title):
@@ -80,7 +104,7 @@ def plot_annual_mean(col_name, data_dir, output_dir, sup_title):
         data_xr = data[col_name].sel(time=year)
         year_str = pd.to_datetime(year).year
 
-        plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}', cbar_reversed=True, cmap='plasma')
+        plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}')
 
 
 def plot_sm_coverage(version_dir, spatial_res):
@@ -113,7 +137,8 @@ def plot_sm_results(version_dir, spatial_res):
         output_dir = Path(f'{version_dir}/plots/daily/{spatial_res}')
         output_dir.mkdir(parents=True, exist_ok=True)
         filenames = sorted(os.listdir(data_dir))
-        days = filenames[:3] + filenames[-3:]
+        idx = np.round(np.linspace(0, len(filenames) - 1, 10)).astype(int)  # select N evenly spaced days
+        days = [filenames[i] for i in idx]
         for day in days:
             plot_daily(data_dir, output_dir, col_name, sup_title, file_name=day)
 
@@ -124,15 +149,15 @@ def plot_sm_results(version_dir, spatial_res):
         plot_annual_mean(col_name, data_dir, output_dir, sup_title)
 
 
-def plot_downscaling_comparison(version_dir):
-    cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+def plot_downscaling_comparison(version_dir, rescaled=False, plot_shape=False):
+    cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_v9-1_gapfilled_combined.nc')
 
     bbox = {
-        'region': 'Ebro_irr',
-        'min_lon': -0.75,
-        'max_lon': 1.25,
-        'min_lat': 40.5,
-        'max_lat': 42.5
+        'region': 'Spain_south_irr',
+        'min_lon': -7,
+        'max_lon': -2,
+        'min_lat': 36,
+        'max_lat': 40
     }
 
     cci_sm = preprocess.spatial_masking_to_bbox(cci_sm, bbox)
@@ -140,17 +165,21 @@ def plot_downscaling_comparison(version_dir):
     cci_sm = cci_sm.sel(time=cci_sm.time.dt.year.isin(range(min_year, max_year + 1)))
     cci_sm = cci_sm['sm'].groupby('time.month').mean(dim='time')
 
-    data_dir = f'{version_dir}/datasets/medium_res'
+    data_dir = f'{version_dir}/datasets/medium_res' + ('' if rescaled else '_no_rescaling')
     filenames = glob.glob(data_dir + "/*.nc")
     cci_sm_medium = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
     cci_sm_medium = preprocess.spatial_masking_to_bbox(cci_sm_medium, bbox)
     cci_sm_medium = cci_sm_medium['sm_medium_res'].groupby('time.month').mean(dim='time')
 
-    data_dir = f'{version_dir}/datasets/high_res'
+    data_dir = f'{version_dir}/datasets/high_res' + ('' if rescaled else '_no_rescaling')
     filenames = glob.glob(data_dir + "/*.nc")
     cci_sm_high = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
     cci_sm_high = preprocess.spatial_masking_to_bbox(cci_sm_high, bbox)
     cci_sm_high = cci_sm_high['sm_high_res'].groupby('time.month').mean(dim='time')
+
+    # plot irrigated area
+    shp_path = '../../validation/irrigation_ebro/shapefiles/ir_area_EBRO_small.shp'
+    gdf = gpd.read_file(shp_path)
 
     sns.set_theme(font_scale=1.3)
     for month in range(1, 13):  # Months 1 (Jan) to 12 (Dec)
@@ -175,6 +204,10 @@ def plot_downscaling_comparison(version_dir):
             gls.right_labels = False
             gls.left_labels = left_labels
             gls.ylabels_bottom = False
+
+            if plot_shape:
+                gdf.boundary.plot(ax=ax, edgecolor='red', linewidth=0.8, alpha=0.8, transform=ccrs.PlateCarree())
+
             return im
 
         # Plot each resolution
@@ -189,12 +222,12 @@ def plot_downscaling_comparison(version_dir):
                             label="Soil Moisture [m³/m³]")
         cbar.locator = ticker.MaxNLocator(nbins=4)
 
-        output_dir = Path(f"{version_dir}/plots/CMH/monthly_{bbox['region']}_no_vminmax")
+        output_dir = Path(f"{version_dir}/plots/CMH/monthly_{bbox['region']}")
         output_dir.mkdir(parents=True, exist_ok=True)
         fig.savefig(output_dir / f"CMH_average_{bbox['region']}_{month}.png", bbox_inches='tight', dpi=750)
 
 
-def plot_HR_comparison_CCI_CGLS_SMAP(version_dir):
+def plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name):
     bbox = {
         'region': 'Spain',
         'min_lon': -6,
@@ -203,21 +236,21 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir):
         'max_lat': 44
     }
 
-    data_year = "2018"
+    file_pattern = "*-08-*"
 
     data_dir = f'{datapath}/HR_ref_SM/SMAP_1km_ssm_d'
-    filenames = glob.glob(data_dir + f"/{data_year}*.nc")
+    filenames = glob.glob(data_dir + f"/{file_pattern}.nc")
     smap_1km = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
     smap_1km = preprocess.spatial_masking_to_bbox(smap_1km, bbox)
     smap_1km['time'] = smap_1km['time'].astype('datetime64[D]')
 
     data_dir = f'{datapath}/HR_ref_SM/CGLS_SSM1km'
-    filenames = glob.glob(data_dir + f"/{data_year}*.nc")
+    filenames = glob.glob(data_dir + f"/{file_pattern}.nc")
     cgls_1km = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
     cgls_1km = preprocess.spatial_masking_to_bbox(cgls_1km, bbox)
 
-    data_dir = f'{version_dir}/datasets/high_res'
-    filenames = glob.glob(data_dir + f"/{data_year}*.nc")
+    data_dir = f'{version_dir}/datasets/{spatial_res}'
+    filenames = glob.glob(data_dir + f"/{file_pattern}.nc")
     cci_sm_high = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
     cci_sm_high = preprocess.spatial_masking_to_bbox(cci_sm_high, bbox)
 
@@ -225,13 +258,11 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir):
 
     smap_1km_mean = smap_1km['sm'].mean(dim='time').compute()
     cgls_1km_mean = cgls_1km['sm'].mean(dim='time').compute()
-    cci_sm_high_mean = cci_sm_high['sm_high_res'].mean(dim='time').compute()
+    cci_sm_high_mean = cci_sm_high[var_name].mean(dim='time').compute()
 
     sns.set_theme(font_scale=1.1)
     fig, axes = plt.subplots(nrows=1, ncols=3, figsize=(9.8, 4), subplot_kw={"projection": ccrs.PlateCarree()},
                              constrained_layout=True)
-
-    ismn_lon, ismn_lat = -0.72168, 41.78263   # Penaflor
 
     # Function to plot each DataArray
     def plot_data(ax, data, title, annotation_str, left_labels=False, cmap="smecv_sm"):
@@ -262,8 +293,6 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir):
             clip_on=False  # Allow text to appear outside axes
         )
 
-        ax.plot(ismn_lon, ismn_lat, 'ro', markersize=4, transform=ccrs.PlateCarree())
-
         return im
 
     # Define colormap limits
@@ -287,87 +316,20 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir):
     cbar3 = fig.colorbar(im3, ax=axes[2], orientation="horizontal", fraction=0.1, pad=0.05, shrink=0.8,
                          label="SM [% saturation]", ticks=ticks)
 
+    # plot irrigated area
+    shp_path = '../../validation/irrigation_ebro/shapefiles/ir_area_EBRO_small.shp'
+    gdf = gpd.read_file(shp_path)
+    gdf.boundary.plot(ax=axes[0], edgecolor='red', linewidth=0.8, alpha=0.8, transform=ccrs.PlateCarree())
+    gdf.boundary.plot(ax=axes[1], edgecolor='red', linewidth=0.8, alpha=0.8, transform=ccrs.PlateCarree())
+    gdf.boundary.plot(ax=axes[2], edgecolor='red', linewidth=0.8, alpha=0.8, transform=ccrs.PlateCarree())
+
     #fig.tight_layout()
 
     output_dir = Path(f"{version_dir}/plots/HR_comparison")
     output_dir.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_dir / f"mean_sm_{bbox['region']}_vminmax_{data_year}_annotated_marker-Penaflor.png", bbox_inches='tight', dpi=750)
-    
-    """
+    fig.savefig(output_dir / f"mean_sm_{bbox['region']}_vminmax_{file_pattern.replace('*', '')}+shapes_small.png", bbox_inches='tight', dpi=750)
 
-    # timeseries plot --------------------------------------------------------------------------------------------------
-
-    # where to extract ts
-    # lon, lat = 1.0196, 42.218   # Pessonada
-    # lon, lat = -0.8056, 42.30873   # Aguero
-    # lon, lat = -5.38049, 41.26504   # Carretoro
-    # lon, lat = -0.72168, 41.78263   # Penaflor
-    # lon, lat = 0.8939, 42.2112   # SerradeCostaAmpla
-    # lon, lat = 0.9255, 42.1554   # CamidelsNerets
-    lon, lat = 1.1244, 42.42841   # BatlliudeSort
-
-    ismn_path = Path(f'../../datasets/ISMN/v20240314')
-    lon, lat, ismn_ts, sensor_id = get_nearest_station_ts(lon, lat, ismn_path)
-
-    # resample ismn_ts to daily
-    ismn_ts = ismn_ts.resample('D').mean()
-    ismn_ts.index.rename(name='time', inplace=True)
-
-    cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
-    min_year, max_year = 2016, 2020
-    cci_sm = cci_sm.sel(time=cci_sm.time.dt.year.isin(range(min_year, max_year + 1)))
-
-    cci_sm_ts = cci_sm.sel(lat=lat, lon=lon, method='nearest')['sm']
-    cci_sm_ds_ts = cci_sm_high.sel(lat=lat, lon=lon, method='nearest')['sm_high_res']
-    smap_ts = smap_1km.sel(lat=lat, lon=lon, method='nearest')['sm']
-    cgls_ts = cgls_1km.sel(lat=lat, lon=lon, method='nearest')['sm']
-
-    # align time series to overlapping data
-    cci_sm_ts, cci_sm_ds_ts, smap_ts, ismn_ts, cgls_ts = xr.align(cci_sm_ts,
-                                                        cci_sm_ds_ts,
-                                                        smap_ts,
-                                                        ismn_ts.to_xarray(),
-                                                        cgls_ts,
-                                                        join="inner")
-
-    fig, ax = plt.subplots(figsize=(9, 3))
-
-    cci_sm_line, = ax.plot(cci_sm_ts.time, cci_sm_ts, label='CCI 25km', color='lightgreen', linewidth=0.8)
-    cci_sm_ds_line, = ax.plot(cci_sm_ds_ts.time, cci_sm_ds_ts, label='CCI 1km', color='seagreen', linewidth=0.8)
-    smap_line, = ax.plot(smap_ts.time, smap_ts, label='SMAP 1km', color='cornflowerblue', linewidth=0.8)
-    ismn_line, = ax.plot(ismn_ts.time, ismn_ts, label='in-situ', color='lightcoral', linewidth=0.8, linestyle='--')
-    
-    ax.set_ylabel('SM [m³/m³]')
-    ax.tick_params(axis='y', labelsize=11)
-    ax.set_ylim(0, 0.4)
-    ax.tick_params(axis='x', labelsize=10)
-    ax.grid(True, alpha=0.5)
-
-    # plot CGLS SSM with separate axes
-    ax2 = ax.twinx()
-    cgls_line, = ax2.plot(cgls_ts.time, cgls_ts, label='CGLS 1km [%]', color='navy', linewidth=0.9, linestyle=':')
-    ax2.grid(visible=False)
-
-    # Configure twin axis
-    ax2.set_ylabel('SM [% saturation]', color='navy')
-    ax2.tick_params(axis='y', labelcolor='navy', labelsize=10)
-    ax2.set_ylim(0, 100)  # Percentage range
-
-    # Adding labels and title
-    plt.title(f'Timeseries at in-situ station ({lat:.2f}°N, {lon:.2f}°E)', fontweight='bold')
-
-    lines = [ismn_line, cci_sm_line, cci_sm_ds_line, smap_line, cgls_line]
-    labels = [line.get_label() for line in lines]
-    leg = ax.legend(lines, labels, loc='upper left', frameon=True, ncol=5, fontsize=10.5)
-    for line in leg.get_lines():
-        line.set_linewidth(1.5)
-
-    output_dir = Path(f'{version_dir}/plots/Timeseries')
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    lat_str, lon_str = str(lat).replace('.', ','), str(lon).replace('.', ',')
-    fig.savefig(output_dir / f"ts_station_{lat_str}N_{lon_str}E_{min_year}-{max_year}.png", bbox_inches='tight', dpi=750)
-    """
+    plt.show()
 
 
 
@@ -497,39 +459,13 @@ def plot_nc():
     plot_daily(data_dir, output_dir, 'sm', 'esa_cci_sm_gapfilled.nc')
 
 
-def smecv_sm(N: int = 256, set_over_under: bool = True) \
-        -> colors.LinearSegmentedColormap:
-    """
-    Default Colormap for soil moisture in CCI and C3S
-    Brown-Yellow-Blue
-    """
-    steps = np.array([[134, 80, 16],
-                      [164, 117, 13],
-                      [219, 190, 24],
-                      [250, 249, 156],
-                      [144, 202, 240],
-                      [4, 145, 251],
-                      [8, 83, 211],
-                      [13, 37, 161]]) / 255.
-    cmap = colors.LinearSegmentedColormap.from_list('smecv_sm', steps, N=N)
-
-    if set_over_under:
-        cmap.set_under(np.array([112, 65, 12]) / 255)
-        cmap.set_over(np.array([7, 25, 106]) / 255)
-
-    return cmap
-
-
 def main():
-    sns.set_theme()
-    smecv_sm_cmap = smecv_sm()
-    plt.colormaps.register(cmap=smecv_sm_cmap, name='smecv_sm')
+    version_dir = '../../results/Spain_south_irr_v1'
+    spatial_res = 'high_res_no_rescaling'
+    var_name = 'sm_high_res'
 
-    version_dir = '../../results/Mediterranean_v1'
-    spatial_res = 'high_res'
-
-    plot_HR_comparison_CCI_CGLS_SMAP(version_dir)
-    #plot_downscaling_comparison(version_dir)
+    #plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name)
+    plot_downscaling_comparison(version_dir)
     #plot_sm_results(version_dir, spatial_res)
     #plot_sm_coverage(version_dir, spatial_res)
     #plot_sm_timeseries(version_dir, spatial_res)
