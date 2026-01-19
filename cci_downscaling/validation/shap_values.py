@@ -44,8 +44,8 @@ def read_train_data(spatial_res, outpath, predictors):
 
 
 def main():
-    predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarsecci"]
-    outpath = Path('../../../results/Mediterranean_v1')
+    predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarse_cci"]
+    outpath = Path('../../../results/Spain_south_irr_v1')
     spatial_res = 'medium_res'
 
     X = read_train_data(spatial_res, outpath, predictors)
