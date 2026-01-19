@@ -12,13 +12,13 @@ import reader
 import ML_downscaling_esaccism
 from cci_downscaling.plotting import plot
 from cci_downscaling.preprocess import preprocess
-from cci_downscaling.utils import get_time, print_time
+from cci_downscaling.utils import get_time, print_time, log_ancillary_data
 
 # datapath
 datapath = Path('../../datasets')
 
 # outpath depending on version
-outpath = Path('../../results/Spain_v8_passive')
+outpath = Path('../../results/Spain_south_irr_v1')
 outpath.mkdir(parents=True, exist_ok=True)
 
 # time range for downscaling
@@ -27,15 +27,15 @@ end_date = "2020-12-30"
 
 # bounding box for cropping
 bbox = {
-        'region': 'Spain',
-        'min_lon': -6,
-        'max_lon': 2,
+        'region': 'Spain_south_irr',
+        'min_lon': -7,
+        'max_lon': -2,
         'min_lat': 36,
-        'max_lat': 44
+        'max_lat': 40
     }
 
 # config variables
-plot_ancillary = False   # whether to plot ancillary datasets for bbox
+plot_ancillary = True   # whether to plot ancillary datasets for bbox
 train = True    # whether to train the downscaling model or use the existing one
 model_eval = True   # whether to downscale 1.25° to 0.25° for evaluation of model accuracy
 rescale_to_coarse = False    # whether to rescale the downscaled average to coarse resolution
@@ -43,6 +43,9 @@ sample_training_data_M2H = True    # whether to reduce training data size in the
 
 # predictors to use for training and deploying the downscaling model
 predictors = ["ndvi", "lst", "elevation", "clay", "sand", "oc", "cropland", "forest", "herbaceous", "coarse_cci"]
+
+# CCI SM .nc to downscale
+cci_sm_dataset = 'esa_cci_sm_v9-1_gapfilled_combined.nc'
 
 # directory or .nc-file to use for NDVI dataset
 ndvi_dataset = 'NDVI_Copernicus_1km_ts_interp_noext_landmasked_cropped'
@@ -54,7 +57,6 @@ lc_path = Path('CLC/europe_landmasked_cropped')
 
 
 def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
-    print(f"downscaling to {spatial_res}.")
     sm_var = "sm_" + spatial_res
     try:
         sm_2downscale_daily = sm_xr_2downscale.isel(time=t)
@@ -176,13 +178,15 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
 
 def downscale_C2M():
     # 1) downscaling to intermediate resolution ------------------------------------------------------------------------
+    print(f"downscaling to medium resolution.")
 
     # 1.1) open and preprocess SM and dynamic ancillary data -----------------------------------------------------------
 
     spatial_resolution = "medium_res"
 
-    sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
+    sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / cci_sm_dataset).sortby('lat')
     sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025["sm"], bbox).sel(time=slice(start_date, end_date))
+    log_ancillary_data(cci_sm_dataset, outpath)
 
     lon_005, lat_005 = reader.get_coords_range_xr(sm_xr_025, 0.05)
     lon_001, lat_001 = reader.get_coords_range_xr(sm_xr_025, 0.01)
@@ -296,18 +300,20 @@ def downscale_C2M():
 
 def downscale_M2H():
     # 2) downscaling to high resolution --------------------------------------------------------------------------------
+    print(f"downscaling to high resolution.")
 
     # 2.1) open and preprocess SM and dynamic ancillary data -----------------------------------------------------------
 
     spatial_resolution = "high_res"
 
-    sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / 'esa_cci_sm_gapfilled.nc').sortby('lat')
+    sm_xr_025 = xr.open_dataset(datapath / 'ESA_CCI_SM_GAPFILLED' / cci_sm_dataset).sortby('lat')
     sm_xr_025 = preprocess.spatial_masking_to_bbox(sm_xr_025["sm"], bbox).sel(time=slice(start_date, end_date))
+    log_ancillary_data(cci_sm_dataset, outpath)
 
     lon_005, lat_005 = reader.get_coords_range_xr(sm_xr_025, 0.05)
     lon_001, lat_001 = reader.get_coords_range_xr(sm_xr_025, 0.01)
 
-    sm_xr_005 = reader.read_cci005_sm(outpath / 'datasets' / 'medium_res')
+    sm_xr_005 = reader.read_cci005_sm(outpath / 'datasets' / ('medium_res' + ('' if rescale_to_coarse else '_no_rescaling')))
     sm_xr_005 = sm_xr_005["sm_medium_res"]
 
     ndvi_xr = lst_xr = xr.DataArray(dims=["time"], coords={"time": sm_xr_025.time.values})
@@ -387,3 +393,7 @@ if __name__ == "__main__":
     t_program = get_time()
     downscale_C2M()
     print_time(t_program, 'downscale_C2M', outpath)
+
+    t_program = get_time()
+    downscale_M2H()
+    print_time(t_program, 'downscale_M2H', outpath)
