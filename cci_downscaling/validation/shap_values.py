@@ -17,8 +17,9 @@ def plot_summary(model, X, output_dir):
         shap_values = explainer.shap_values(X)
         np.savetxt(shap_values_path, shap_values, delimiter=',')
 
-    shap.summary_plot(shap_values, X, show=False)
-    plt.savefig(output_dir / 'summary_plot.png')
+    X = X.iloc[:, :-1]  # remove 'coarse_cci' column
+    shap.summary_plot(shap_values[:, :-1], X, show=False)
+    plt.savefig(output_dir / 'summary_plot_no_coarse_cci.png')
     plt.close()
 
 
