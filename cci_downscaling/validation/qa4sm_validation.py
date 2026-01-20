@@ -1,4 +1,5 @@
 import glob
+from pathlib import Path
 
 import xarray as xr
 import pandas as pd
@@ -12,13 +13,13 @@ grid = load_grid(os.path.join(path, "grid.nc"))
 reader = GriddedNcOrthoMultiTs(path, grid=grid)
 
 
-def extract_timeseries(ismn_list, data, data_var, dataset_name, out_dir):
+def extract_timeseries(ismn_list, data, data_var, dataset_name, cci, out_dir):
     # Get unique coordinate pairs
     lon_lat_list = list(set(zip(ismn_list['Longitude [deg]'], ismn_list['Latitude [deg]'])))
 
     # Loop through each coordinate and extract timeseries
     for idx, (lon, lat) in enumerate(lon_lat_list, start=1):
-        if dataset_name == 'CCI1km':
+        if cci:
             # Extract the nearest point in the xarray dataset
             point_data = data.sel(lat=lat, lon=lon, method='nearest')
             # Convert to pandas DataFrame
@@ -40,17 +41,19 @@ def extract_timeseries(ismn_list, data, data_var, dataset_name, out_dir):
         filename = f"{dataset_name}_gpi={gpi}_lat={lat}_lon={lon}.csv"
 
         # Save to CSV
-        df.to_csv(f'{out_dir}/{filename}', index=False)
+        df.to_csv(out_dir / filename, index=False)
 
 
 def main():
     ismn_list = pd.read_csv('../../../datasets/ISMN/QA4SM/ismn_list.csv')
 
-    dataset_name = 'SMAP1km'
-    out_dir = f'../../../datasets/ISMN/QA4SM/{dataset_name}'
+    cci = True  # CCI or SMAP
+    dataset_name = 'CCI_1km_C2H'
+    out_dir = Path(f'../../../datasets/ISMN/QA4SM/{dataset_name}')
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    if dataset_name == 'CCI1km':
-        version_dir = f'../../../results/Mediterranean_v1'
+    if cci:
+        version_dir = f'../../../results/Mediterranean_v1_C2H'
         spatial_res = 'high_res'
         data_var = f'sm_{spatial_res}'
         data_dir = f'{version_dir}/datasets/{spatial_res}'
@@ -78,7 +81,7 @@ def main():
             (ismn_list['Latitude [deg]'] <= 46)
             ]
 
-    extract_timeseries(ismn_list, data, data_var, dataset_name, out_dir)
+    extract_timeseries(ismn_list, data, data_var, dataset_name, cci, out_dir)
 
 
 if __name__ == '__main__':
