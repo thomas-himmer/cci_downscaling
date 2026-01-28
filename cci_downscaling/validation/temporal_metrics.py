@@ -181,25 +181,29 @@ def plot_ts_metrics_downscaled_pixel_with_coarse(version_dir, spatial_res):
     )
 
 
-def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, metric):
+def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, metric, months=None):
     output_dir = Path(f'{version_dir}/plots/Timeseries')
-    output_dir.mkdir(parents=True, exist_ok=True)
 
+    if months:
+        output_dir = output_dir / f"months_{months[0]}-{months[-1]}"
+
+    output_dir.mkdir(parents=True, exist_ok=True)
     out_file = output_dir / f'{metric}_{spatial_res}.nc'
     if out_file.is_file():
         metric_values = xr.open_dataset(out_file).to_dataarray()
     else:
+        file_pattern = "*"
         data_dir = f'{version_dir}/datasets/{spatial_res}'
-        filenames = glob.glob(data_dir + "/*.nc")
+        filenames = glob.glob(data_dir + f"/{file_pattern}.nc")
 
         cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
-        cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+        cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_v9-1_gapfilled_combined.nc')
 
         cci_sm = preprocess.spatial_masking(cci_sm, cci_sm_downscaled)
 
-        tmin = max(cci_sm_downscaled.time[0].values, cci_sm.time[0].values)
-        tmax = min(cci_sm_downscaled.time[-1].values, cci_sm.time[-1].values)
-        cci_sm = cci_sm.loc[dict(time=slice(tmin, tmax))]
+        if months:
+            cci_sm_downscaled = cci_sm_downscaled.sel(time=cci_sm_downscaled.time.dt.month.isin(months))
+        cci_sm_downscaled, cci_sm = xr.align(cci_sm_downscaled, cci_sm, join='inner', exclude=["lat", "lon"])
 
         cci_sm_downscaled = cci_sm_downscaled[var_name].compute()
         cci_sm = cci_sm.interp(lon=cci_sm_downscaled.lon, lat=cci_sm_downscaled.lat, method='nearest')['sm'].compute()
@@ -237,7 +241,7 @@ def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_
         metric_values.to_netcdf(out_file)
 
     plot(
-        metric_values, output_dir, f'{metric}_{spatial_res}_all',
+        metric_values, output_dir, f'{metric}_{spatial_res}',
         None, f'{metric} between {spatial_res} and coarse SM',
         cbar_title=metric, cmap=('RdBu' if metric == 'bias' else 'viridis')
     )
@@ -246,11 +250,11 @@ def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_
 def main():
     sns.set_theme()
 
-    version_dir = '../../../results/Spain_v1'
-    spatial_res = 'high_res'
+    version_dir = '../../../results/Ebro_v0_v9-1_combined'
+    spatial_res = 'high_res_no_rescaling'
     var_name = 'sm_high_res'
 
-    plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, 'rmsd')
+    plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, 'pearson_r', months=[6, 7, 8])
 
 
 if __name__ == '__main__':
