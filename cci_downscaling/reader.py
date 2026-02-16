@@ -119,6 +119,41 @@ def add_time_dim_lst(xda):
     return xda
 
 
+def get_bbox_subsets(bbox_area):
+    subset_lon_size = 5.0  # 5 degrees width
+    subset_lat_size = 2.5  # 2.5 degrees height
+
+    overlap_degrees = 0.25
+
+    # Calculate separate step sizes
+    step_lon = subset_lon_size - overlap_degrees
+    step_lat = subset_lat_size - overlap_degrees
+
+    subsets = []
+
+    # Generate start points with their respective step sizes
+    lon_starts = np.arange(bbox_area['min_lon'], bbox_area['max_lon'], step_lon)
+    lat_starts = np.arange(bbox_area['min_lat'], bbox_area['max_lat'], step_lat)
+
+    # Loop to create boxes using specific row/col sizes
+    for lat in lat_starts:
+        for lon in lon_starts:
+            # Calculate extent using the specific dimensions
+            max_lon = lon + subset_lon_size
+            max_lat = lat + subset_lat_size
+
+            subsets.append({
+                'min_lon': float(lon),
+                'max_lon': float(max_lon),
+                'min_lat': float(lat),
+                'max_lat': float(max_lat)
+            })
+
+    print(f"Total bbox subsets generated: {len(subsets)}")
+
+    return subsets
+
+
 
 # ----------------------------------------------------------------------------------------------------------------------
 # ---------------------------------------- LEGACY CODE from Luca Zappa -------------------------------------------------
