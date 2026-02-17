@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import matplotlib as mpl
 import numpy as np
 from matplotlib import ticker, colors
+from shapely.geometry import box
 import seaborn as sns
 import cartopy.crs as ccrs
 import geopandas as gpd
@@ -45,7 +46,7 @@ plt.colormaps.register(cmap=smecv_sm_cmap, name='smecv_sm')
 
 
 def plot(data_xr, output_dir, filename, sup_title, title=None,
-         cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='smecv_sm',
+         cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='smecv_sm', plot_lat_lon_location=None,
          **kwargs):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
@@ -75,6 +76,10 @@ def plot(data_xr, output_dir, filename, sup_title, title=None,
 
     ax.coastlines(linewidth=0.7)
     ax.set_title(filename if title is None else title, fontsize=10, fontweight='bold' if sup_title is None else 'normal')
+
+    if plot_lat_lon_location:
+        ax.plot(plot_lat_lon_location['lon'], plot_lat_lon_location['lat'], 'ro', markersize=4, transform=ccrs.PlateCarree())
+
     if sup_title is not None:
         fig.suptitle(sup_title, fontsize=11, fontweight='bold')
     fig.tight_layout()
@@ -457,6 +462,65 @@ def plot_nc():
     output_dir = data_dir
 
     plot_daily(data_dir, output_dir, 'sm', 'esa_cci_sm_gapfilled.nc')
+
+
+def plot_bbox_subsets(outpath, bbox_area, subsets, info):
+    # Convert to Polygons
+    geometries = [
+        box(s['min_lon'], s['min_lat'], s['max_lon'], s['max_lat'])
+        for s in subsets
+    ]
+    gdf = gpd.GeoDataFrame(geometry=geometries, crs="EPSG:4326")
+
+    # Plot
+    fig, ax = plt.subplots(figsize=(10, 10))
+
+    # Load world boundaries
+    world = gpd.read_file(gpd.datasets.get_path("naturalearth_lowres"))
+    # Plot world background
+    world.plot(ax=ax, color="lightgrey", edgecolor="white")
+
+    gdf.plot(ax=ax, facecolor='skyblue', edgecolor='black', alpha=0.4, linewidth=1)
+
+    # Plot full boundary for reference
+    boundary = box(bbox_area['min_lon'], bbox_area['min_lat'],
+                   bbox_area['max_lon'], bbox_area['max_lat'])
+    gpd.GeoSeries(boundary).plot(ax=ax, facecolor='none', edgecolor='red', linestyle='--', linewidth=2)
+
+    # Iterate through the geometries and add text at their centroid
+    for idx, geom in enumerate(gdf.geometry):
+        # Calculate the center of the box
+        centroid_x = geom.centroid.x
+        centroid_y = geom.centroid.y
+
+        # Add the text (idx + 1 to start numbering at 1)
+        ax.text(
+            centroid_x,
+            centroid_y,
+            str(idx + 1),
+            ha='center',  # Horizontal alignment
+            va='center',  # Vertical alignment
+            fontsize=9,
+            fontweight='bold',
+            color='black',
+            bbox=dict(
+                boxstyle='round,pad=0.3',
+                edgecolor='black',
+                facecolor='white',
+                alpha=0.8
+            )
+        )
+
+    ax.set_title(info)
+    ax.set_xlabel("Longitude")
+    ax.set_ylabel("Latitude")
+    ax.grid(True, linestyle=':', alpha=0.6)
+
+    ax.set_xlim(bbox_area['min_lon'] - 1, bbox_area['max_lon'] + 1)
+    ax.set_ylim(bbox_area['min_lat'] - 1, bbox_area['max_lat'] + 1)
+
+    fig.tight_layout()
+    fig.savefig(outpath / "bbox_subsets.png", bbox_inches='tight', dpi=750)
 
 
 def main():
