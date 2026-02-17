@@ -5,6 +5,7 @@ import os
 import numpy as np
 import glob
 import rsroot
+
 from cci_downscaling.preprocess import preprocess
 from cci_downscaling.utils import log_ancillary_data
 from pathlib import Path
@@ -120,8 +121,13 @@ def add_time_dim_lst(xda):
 
 
 def get_bbox_subsets(bbox_area):
-    subset_lon_size = 5.0  # 5 degrees width
-    subset_lat_size = 2.5  # 2.5 degrees height
+    """
+    Splits up bbox area into smaller subsets with specific size and overlap
+    :param bbox_area: dict with min_lon, max_lon, min_lat, max_lat
+    :return: subsets: list of subset bboxes, info: string with size and overlap
+    """
+    subset_lon_size = 6.0  # degrees width
+    subset_lat_size = 2.5  # degrees height
 
     overlap_degrees = 0.25
 
@@ -149,9 +155,11 @@ def get_bbox_subsets(bbox_area):
                 'max_lat': float(max_lat)
             })
 
+    info = f"Subsets: {subset_lon_size}° Lon x {subset_lat_size}° Lat ({overlap_degrees}° overlap)"
     print(f"Total bbox subsets generated: {len(subsets)}")
+    print(info)
 
-    return subsets
+    return subsets, info
 
 
 

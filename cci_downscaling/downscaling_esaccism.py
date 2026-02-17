@@ -10,32 +10,20 @@ import traceback
 
 import reader
 import ML_downscaling_esaccism
-from cci_downscaling.plotting import plot
+from cci_downscaling.plotting import plot, plot_bbox_subsets
 from cci_downscaling.preprocess import preprocess
 from cci_downscaling.utils import get_time, print_time, log_ancillary_data
 
-# datapath
+# paths for data and results
 datapath = Path('../../datasets')
-
-# outpath depending on version
-outpath = Path('../../results/Spain_south_irr_v1')
-outpath.mkdir(parents=True, exist_ok=True)
+results_path = Path('../../results')
 
 # time range for downscaling
 start_date = "2014-01-01"
 end_date = "2020-12-30"
 
-# bounding box for cropping
-bbox = {
-        'region': 'Spain_south_irr',
-        'min_lon': -7,
-        'max_lon': -2,
-        'min_lat': 36,
-        'max_lat': 40
-    }
-
 # config variables
-plot_ancillary = True   # whether to plot ancillary datasets for bbox
+plot_ancillary = False   # whether to plot ancillary datasets for bbox
 train = True    # whether to train the downscaling model or use the existing one
 model_eval = True   # whether to downscale 1.25° to 0.25° for evaluation of model accuracy
 rescale_to_coarse = False    # whether to rescale the downscaled average to coarse resolution
@@ -56,7 +44,7 @@ lst_dataset = 'seamless_1km_Mediterranean_daytime_LST_2014-2020'
 lc_path = Path('CLC/europe_landmasked_cropped')
 
 
-def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
+def downscale_sm(outpath, rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downscale, sm_xr_coarse_res, t, spatial_res):
     sm_var = "sm_" + spatial_res
     try:
         sm_2downscale_daily = sm_xr_2downscale.isel(time=t)
@@ -176,7 +164,7 @@ def downscale_sm(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_2downsc
     return None
 
 
-def downscale_C2M():
+def downscale_C2M(outpath, bbox):
     # 1) downscaling to intermediate resolution ------------------------------------------------------------------------
     print(f"downscaling to medium resolution.")
 
@@ -237,8 +225,8 @@ def downscale_C2M():
     ancillary_plots_path = outpath / 'plots' / 'ancillary'
     ancillary_plots_path.mkdir(parents=True, exist_ok=True)
     if plot_ancillary:
-        plot(sm_xr_025.mean('time'), ancillary_plots_path, 'sm_xr_025', None, cbar_reversed=True)
-        plot(sm_xr_125.mean('time'), ancillary_plots_path, 'sm_xr_125', None, cbar_reversed=True)
+        plot(sm_xr_025.mean('time'), ancillary_plots_path, 'sm_xr_025', None)
+        plot(sm_xr_125.mean('time'), ancillary_plots_path, 'sm_xr_125', None)
         plot(ndvi_xr.mean('time'), ancillary_plots_path, 'ndvi_xr', None, cbar_title='NDVI [-]', cmap=cmo.algae)
         plot(ndvi_xr_005.mean('time'), ancillary_plots_path, 'ndvi_xr_005', None, cbar_title='NDVI [-]', cmap=cmo.algae)
         plot(ndvi_xr_025.mean('time'), ancillary_plots_path, 'ndvi_xr_025', None, cbar_title='NDVI [-]', cmap=cmo.algae)
@@ -278,27 +266,27 @@ def downscale_C2M():
         t_downscale = get_time()
         all_timestamps = range(len(sm_xr_025.time))
         parallel_process = Parallel(n_jobs=25, prefer="threads") \
-            (delayed(downscale_sm)(rf_regr, ndvi_xr_025, lst_xr_025, lc_xr_025, soil_xr_025, dem_xr_025, sm_xr_025,
+            (delayed(downscale_sm)(outpath, rf_regr, ndvi_xr_025, lst_xr_025, lc_xr_025, soil_xr_025, dem_xr_025, sm_xr_025,
                                    sm_xr_125.isel(time=t), t, "coarse_res") for t in all_timestamps)
 
         print_time(t_downscale, 'downscale_COARSE', outpath)
 
     # interpolate CCI SM to 0.05° grid as the downscaling target
     sm_xr_005 = sm_xr_025.interp(lat=lat_005, lon=lon_005, method="nearest")
-    plot(sm_xr_005.mean('time'), ancillary_plots_path, 'sm_xr_005', None, cbar_reversed=True)
+    plot(sm_xr_005.mean('time'), ancillary_plots_path, 'sm_xr_005', None)
 
     t_downscale = get_time()
 
     # parallel processing - downscaling to 0.05°
     all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
-        (delayed(downscale_sm)(rf_regr, ndvi_xr_005, lst_xr_005, lc_xr, soil_xr, dem_xr, sm_xr_005,
+        (delayed(downscale_sm)(outpath, rf_regr, ndvi_xr_005, lst_xr_005, lc_xr, soil_xr, dem_xr, sm_xr_005,
                                sm_xr_025.isel(time=t), t, "medium_res") for t in all_timestamps)
 
     print_time(t_downscale, 'downscale_sm', outpath)
 
 
-def downscale_M2H():
+def downscale_M2H(outpath, bbox):
     # 2) downscaling to high resolution --------------------------------------------------------------------------------
     print(f"downscaling to high resolution.")
 
@@ -383,17 +371,70 @@ def downscale_M2H():
 
     all_timestamps = range(len(sm_xr_005.time))
     parallel_process = Parallel(n_jobs=25, prefer="threads") \
-        (delayed(downscale_sm)(rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_001,
+        (delayed(downscale_sm)(outpath, rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_001,
                                sm_xr_005.isel(time=t), t, "high_res") for t in all_timestamps)
 
     print_time(t_downscale, 'downscale_sm', outpath)
 
 
-if __name__ == "__main__":
+def downscale_bbox(outpath, bbox):
+    outpath.mkdir(parents=True, exist_ok=True)
+
     t_program = get_time()
-    downscale_C2M()
+    downscale_C2M(outpath, bbox)
     print_time(t_program, 'downscale_C2M', outpath)
 
     t_program = get_time()
-    downscale_M2H()
+    downscale_M2H(outpath, bbox)
     print_time(t_program, 'downscale_M2H', outpath)
+
+
+def downscale_multiple_subsets():
+    # bounding box for the area which is split up in subsets
+    bbox_area = {
+        'region': 'Spain',
+        'min_lon': -10,
+        'max_lon': 1.5,
+        'min_lat': 36,
+        'max_lat': 42.5
+    }
+
+    subsets, info = reader.get_bbox_subsets(bbox_area)
+
+    region_path = results_path / f"{bbox_area['region']}_subsets_v1"
+    region_path.mkdir(parents=True, exist_ok=True)
+    plot_bbox_subsets(region_path, bbox_area, subsets, info)
+
+    for idx, subset in enumerate(subsets):
+        try:
+            print(f"----- Downscaling subset {idx+1} out of {len(subsets)} for region {bbox_area['region']} -----")
+            outpath = region_path / f"subset_{idx+1}"
+            downscale_bbox(outpath, subset)
+        except Exception as ex:
+            print(f"error while downscaling subset {idx+1}.")
+            print(ex)
+            print(traceback.format_exc())
+
+
+def downscale_subset():
+    # bounding box for subset
+    bbox = {
+        'region': 'Ebro_irr',
+        'min_lon': -4,
+        'max_lon': 2,
+        'min_lat': 40,
+        'max_lat': 43
+    }
+
+    # output directory for results
+    outpath = results_path / 'Ebro_v3_v9-1_combined'
+
+    downscale_bbox(outpath, bbox)
+
+
+def main():
+    downscale_multiple_subsets()
+
+
+if __name__ == "__main__":
+    main()
