@@ -112,6 +112,21 @@ def plot_annual_mean(col_name, data_dir, output_dir, sup_title):
         plot(data_xr, output_dir, year_str, sup_title, f'Annual mean {year_str}')
 
 
+def plot_monthly_mean(version_dir, spatial_res, month):
+    file_pattern = f'*-{month}-*'
+    data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
+    col_name = "sm_" + '_'.join(spatial_res.split('_')[:2])
+
+    filenames = glob.glob(str(data_dir) + f"/{file_pattern}.nc")
+    data = xr.open_mfdataset(filenames, concat_dim="time", combine="nested")[col_name]
+
+    data = data.mean(dim='time')
+
+    output_dir = Path(f'{version_dir}/plots/monthly/{spatial_res}')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    plot(data, output_dir, f'monthly_mean_{month}', None, f'Monthly mean {month}')
+
+
 def plot_sm_coverage(version_dir, spatial_res):
     data_dir = Path(f'{version_dir}/datasets/{spatial_res}')
     col_name = "sm_" + '_'.join(spatial_res.split('_')[:2])
@@ -528,6 +543,7 @@ def main():
     spatial_res = 'high_res_no_rescaling'
     var_name = 'sm_high_res'
 
+    plot_monthly_mean(version_dir, spatial_res, month='08')
     #plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name)
     plot_downscaling_comparison(version_dir)
     #plot_sm_results(version_dir, spatial_res)
