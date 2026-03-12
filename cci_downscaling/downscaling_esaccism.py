@@ -244,7 +244,7 @@ def downscale_C2M(outpath, bbox):
         # downscaling 1.25° to 0.25° for evaluation of model accuracy (optional)
         t_downscale = get_time()
         all_timestamps = range(len(sm_xr_025.time))
-        parallel_process = Parallel(n_jobs=25, prefer="threads") \
+        parallel_process = Parallel(n_jobs=15, prefer="threads") \
             (delayed(downscale_sm)(outpath, rf_regr, ndvi_xr_025, lst_xr_025, lc_xr_025, soil_xr_025, dem_xr_025, sm_xr_025,
                                    sm_xr_125.isel(time=t), t, "coarse_res") for t in all_timestamps)
 
@@ -258,7 +258,7 @@ def downscale_C2M(outpath, bbox):
 
     # parallel processing - downscaling to 0.05°
     all_timestamps = range(len(sm_xr_005.time))
-    parallel_process = Parallel(n_jobs=25, prefer="threads") \
+    parallel_process = Parallel(n_jobs=15, prefer="threads") \
         (delayed(downscale_sm)(outpath, rf_regr, ndvi_xr_005, lst_xr_005, lc_xr, soil_xr, dem_xr, sm_xr_005,
                                sm_xr_025.isel(time=t), t, "medium_res") for t in all_timestamps)
 
@@ -349,7 +349,7 @@ def downscale_M2H(outpath, bbox):
     t_downscale = get_time()
 
     all_timestamps = range(len(sm_xr_005.time))
-    parallel_process = Parallel(n_jobs=25, prefer="threads") \
+    parallel_process = Parallel(n_jobs=15, prefer="threads") \
         (delayed(downscale_sm)(outpath, rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_xr_001,
                                sm_xr_005.isel(time=t), t, "high_res") for t in all_timestamps)
 
