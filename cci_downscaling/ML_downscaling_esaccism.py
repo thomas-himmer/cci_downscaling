@@ -183,7 +183,7 @@ def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
 
         # define parameter grid
         param_grid_rf = {
-            'max_depth': Integer(10, 80),
+            'max_depth': Integer(10, 100),
             'min_samples_leaf': Integer(1, 50),
             'max_features': Categorical(["sqrt", "log2"]),
             'criterion': Categorical(['absolute_error', 'squared_error']),
@@ -198,7 +198,7 @@ def train_downscaling_models(spatial_res, outpath, sample_training_data=False):
             cv=GroupKFold(n_splits=num_groups),
             random_state=42,
             n_jobs=15,
-            verbose=5,
+            verbose=1,
         )
 
         # start parameter search
