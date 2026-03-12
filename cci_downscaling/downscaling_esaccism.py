@@ -12,6 +12,7 @@ import reader
 import ML_downscaling_esaccism
 from cci_downscaling.plotting import plot, plot_bbox_subsets
 from cci_downscaling.preprocess import preprocess
+from cci_downscaling.preprocess.rescaling import rescale_to_coarse_values
 from cci_downscaling.utils import get_time, print_time, log_ancillary_data
 
 # paths for data and results
@@ -110,29 +111,7 @@ def downscale_sm(outpath, rf_regr, ndvi_xr, lst_xr, lc_xr, soil_xr, dem_xr, sm_x
         downscaled_sm_xr[sm_var] = downscaled_sm_full
 
         if rescale_to_coarse:
-            window_size = 5
-            # A small constant to prevent division by zero
-            epsilon = 1e-10
-
-            # 1. Create a smoothed version of the high-res prediction using a moving average
-            smoothed_pred = downscaled_sm_xr[sm_var].rolling(
-                {"lon": window_size, "lat": window_size},
-                center=True,
-                min_periods=1
-            ).mean()
-
-            # 2. Interpolate the coarse "truth" data to the high-res grid ('linear' for a smooth transition)
-            truth_hr = sm_xr_coarse_res.interp(
-                lat=downscaled_sm_xr.lat,
-                lon=downscaled_sm_xr.lon,
-                method="linear"
-            )
-
-            # 3. Calculate the bias factor map
-            bias_factors = truth_hr / (smoothed_pred + epsilon)
-
-            # 4. Apply the bias correction to the original, detailed prediction
-            downscaled_sm_xr[sm_var] = downscaled_sm_xr[sm_var] * bias_factors
+            downscaled_sm_xr[sm_var] = rescale_to_coarse_values(sm_xr_coarse_res, downscaled_sm_xr[sm_var])
 
         downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] > 0.65, 0.65, downscaled_sm_xr[sm_var])
         downscaled_sm_xr[sm_var] = xr.where(downscaled_sm_xr[sm_var] < 0, 0, downscaled_sm_xr[sm_var])
