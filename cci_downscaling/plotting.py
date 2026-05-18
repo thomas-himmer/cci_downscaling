@@ -8,6 +8,7 @@ from matplotlib import ticker, colors
 from shapely.geometry import box
 import seaborn as sns
 import cartopy.crs as ccrs
+import cartopy.feature as cfeature
 import geopandas as gpd
 import pandas as pd
 import xarray as xr
@@ -46,7 +47,8 @@ plt.colormaps.register(cmap=smecv_sm_cmap, name='smecv_sm')
 
 
 def plot(data_xr, output_dir, filename, sup_title, title=None,
-         cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='smecv_sm', plot_lat_lon_location=None,
+         cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='smecv_sm',
+         plot_lat_lon_location=None, add_rivers=False,
          **kwargs):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
@@ -75,6 +77,10 @@ def plot(data_xr, output_dir, filename, sup_title, title=None,
     gls.ylabel_style = {'size': 8}
 
     ax.coastlines(linewidth=0.7)
+
+    if add_rivers:
+        ax.add_feature(cfeature.RIVERS)
+
     ax.set_title(filename if title is None else title, fontsize=10, fontweight='bold' if sup_title is None else 'normal')
 
     if plot_lat_lon_location:
