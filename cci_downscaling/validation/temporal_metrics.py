@@ -181,14 +181,14 @@ def plot_ts_metrics_downscaled_pixel_with_coarse(version_dir, spatial_res):
     )
 
 
-def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, metric, months=None):
+def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, metric, months=None, coarsegrid=False):
     output_dir = Path(f'{version_dir}/plots/Timeseries')
 
     if months:
         output_dir = output_dir / f"months_{months[0]}-{months[-1]}"
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    out_file = output_dir / f'{metric}_{spatial_res}.nc'
+    out_file = output_dir / f"{metric}_{spatial_res}{'_coarsegrid' if coarsegrid else ''}.nc"
     if out_file.is_file():
         metric_values = xr.open_dataset(out_file).to_dataarray()
     else:
@@ -197,15 +197,26 @@ def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_
         filenames = glob.glob(data_dir + f"/{file_pattern}.nc")
 
         cci_sm_downscaled = xr.open_mfdataset(filenames, concat_dim="time", combine="nested").sortby('time')
-        cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_v9-1_gapfilled_combined.nc')
+        cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_v9-2_MR_combined.nc')
 
         cci_sm = preprocess.spatial_masking(cci_sm, cci_sm_downscaled)
 
         if months:
             cci_sm_downscaled = cci_sm_downscaled.sel(time=cci_sm_downscaled.time.dt.month.isin(months))
+
         cci_sm_downscaled, cci_sm = xr.align(cci_sm_downscaled, cci_sm, join='inner', exclude=["lat", "lon"])
 
         cci_sm_downscaled = cci_sm_downscaled[var_name].compute()
+
+        if coarsegrid:
+            # Aggregate high-resolution downscaled data to coarse grid
+            factor = 10
+            cci_sm_downscaled = (
+                cci_sm_downscaled
+                .coarsen(lat=factor, lon=factor, boundary="trim", coord_func="mean")
+                .mean()
+                .compute()
+            )
         cci_sm = cci_sm.interp(lon=cci_sm_downscaled.lon, lat=cci_sm_downscaled.lat, method='nearest')['sm'].compute()
 
         def metric_func(y_pred, y_true):
@@ -241,20 +252,93 @@ def plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_
         metric_values.to_netcdf(out_file)
 
     plot(
-        metric_values, output_dir, f'{metric}_{spatial_res}',
+        metric_values, output_dir, f"{metric}_{spatial_res}{'_coarsegrid' if coarsegrid else ''}",
         None, f'{metric} between {spatial_res} and coarse SM',
-        cbar_title=metric, cmap=('RdBu' if metric == 'bias' else 'viridis')
+        cbar_title=metric, cmap=('RdBu' if metric == 'bias' else 'viridis'), add_rivers=False
     )
+
+
+def plot_ts_mean_uncertainty_and_difference_with_bias(
+    version_dir, spatial_res, var_name, metric="bias", months=None
+):
+    output_dir = Path(f'{version_dir}/plots/Timeseries')
+
+    if months:
+        output_dir = output_dir / f"months_{months[0]}-{months[-1]}"
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # New filename to distinguish coarse-grid metric maps
+    out_file = output_dir / f'{metric}_{spatial_res}_coarsegrid.nc'
+
+    if out_file.is_file():
+        metric_values = xr.open_dataset(out_file).to_dataarray().squeeze()
+
+        file_pattern = "*"
+        data_dir = f'{version_dir}/datasets/{spatial_res}'
+        filenames = glob.glob(data_dir + f"/{file_pattern}.nc")
+
+        cci_sm_downscaled = (
+            xr.open_mfdataset(filenames, concat_dim="time", combine="nested")
+            .sortby("time")
+        )
+
+        cci_sm = xr.open_dataset(
+            f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_v9-2_MR_combined+uncertainty.nc'
+        )
+
+        cci_sm = preprocess.spatial_masking(cci_sm, cci_sm_downscaled)
+
+        cci_sm_downscaled, cci_sm = xr.align(
+            cci_sm_downscaled,
+            cci_sm,
+            join="inner",
+            exclude=["lat", "lon"]
+        )
+
+        sm_uncertainty = cci_sm["sm_uncertainty"]
+        sm_uncertainty_mean = sm_uncertainty.mean(dim="time").compute()
+
+        sm_uncertainty_mean = sm_uncertainty_mean.interp(
+            lat=metric_values.lat,
+            lon=metric_values.lon,
+            method="nearest"
+        )
+
+        plot(
+            sm_uncertainty_mean,
+            output_dir,
+            f'cci_sm_uncertainty',
+            None,
+            f'Mean uncertainty of CCI SM (0.1°) over downscaling period',
+            cbar_title="SM uncertainty [m³/m³]",
+            cmap="viridis",
+        )
+
+        abs_bias = np.abs(metric_values)
+
+        diff = sm_uncertainty_mean - abs_bias
+
+        plot(
+            diff,
+            output_dir,
+            f'diff_uncertainty-bias_PRGn',
+            None,
+            f'Mean CCI SM uncertainty minus abs. bias',
+            cbar_title="SM uncertainty - abs(bias) [m³/m³]",
+            cmap="PRGn",
+        )
 
 
 def main():
     sns.set_theme()
 
-    version_dir = '../../../results/Ebro_v0_v9-1_combined'
+    version_dir = '../../../results/Iberia_v9-2_MR_1km'
     spatial_res = 'high_res_no_rescaling'
     var_name = 'sm_high_res'
 
-    plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, 'pearson_r', months=[6, 7, 8])
+    plot_ts_metric_downscaled_pixel_with_coarse_vectorized(version_dir, spatial_res, var_name, 'bias', coarsegrid=True)
+    plot_ts_mean_uncertainty_and_difference_with_bias(version_dir, spatial_res, var_name, 'bias')
 
 
 if __name__ == '__main__':
