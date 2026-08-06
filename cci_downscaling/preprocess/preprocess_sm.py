@@ -14,14 +14,14 @@ def coarsen_sm():
 
 def preprocess_sm_original_images():
     # Define base directory and target years
-    base_dir = Path(r"M:\Datapool\ESA_CCI_SM\01_raw\ESA_CCI_SM_v09.1\daily_images\passive_gapfilled")
+    base_dir = Path(r"M:\Datapool\ESA_CCI_SM\01_raw\ESA_CCI_SM_v09.2\combined_0.1deg")
     years = range(2014, 2021)
 
     # Build a list of all NetCDF file paths
     nc_files = []
     for year in years:
         year_dir = base_dir / str(year)
-        pattern = "ESACCI-SOILMOISTURE-L3S-SSMV-PASSIVE_GAPFILLED-*-fv09.1.nc"
+        pattern = "ESACCI-SOILMOISTURE-L3S-MR-COMBINED-*-fv9.2.nc"
         nc_files.extend(sorted(year_dir.glob(pattern)))
 
     # Open all NetCDF files as a single xarray dataset
@@ -31,16 +31,16 @@ def preprocess_sm_original_images():
     sm_var = ds['sm']
 
     bbox = {
-        'region': 'Europe',
-        'min_lon': -11,
-        'max_lon': 40,
-        'min_lat': 35,
-        'max_lat': 72
+        'region': 'Mediterranean',
+        'min_lon': -10,
+        'max_lon': 20,
+        'min_lat': 36,
+        'max_lat': 46
     }
     sm_var_cropped = preprocess.spatial_masking_to_bbox(sm_var, bbox)
 
     # Save to NetCDF
-    sm_var_cropped.to_netcdf(datapath / "esa_cci_sm_gapfilled_passive.nc")
+    sm_var_cropped.to_netcdf(datapath / "esa_cci_sm_v9-2_MR_combined.nc")
 
 
 def main():
