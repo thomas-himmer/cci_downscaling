@@ -48,7 +48,7 @@ plt.colormaps.register(cmap=smecv_sm_cmap, name='smecv_sm')
 
 def plot(data_xr, output_dir, filename, sup_title, title=None,
          cbar_title=None, cbar_reversed=False, cbar_maxticks=False, cmap='smecv_sm',
-         plot_lat_lon_location=None, add_rivers=False,
+         plot_lat_lon_location=None, add_rivers=False, add_lat_labels=True,
          **kwargs):
     fig, ax = plt.subplots(1, 1, subplot_kw=dict(projection=ccrs.PlateCarree()))
 
@@ -70,6 +70,7 @@ def plot(data_xr, output_dir, filename, sup_title, title=None,
     gls = ax.gridlines(draw_labels=True, color="grey", linewidth=0.5, alpha=0.5, linestyle='--')  # lat/lon labels
     gls.top_labels = False
     gls.right_labels = False
+    gls.left_labels = add_lat_labels
     #gls.ylocator = ticker.FixedLocator([44, 45, 46])
     #gls.xlocator = ticker.FixedLocator([7, 8, 9, 10, 11])
     gls.ylabels_bottom = True
@@ -88,6 +89,7 @@ def plot(data_xr, output_dir, filename, sup_title, title=None,
 
     if sup_title is not None:
         fig.suptitle(sup_title, fontsize=11, fontweight='bold')
+
     fig.tight_layout()
     fig.savefig(output_dir / f"{filename}.png", bbox_inches='tight', dpi=750)
 
@@ -130,7 +132,7 @@ def plot_monthly_mean(version_dir, spatial_res, month):
 
     output_dir = Path(f'{version_dir}/plots/monthly/{spatial_res}')
     output_dir.mkdir(parents=True, exist_ok=True)
-    plot(data, output_dir, f'monthly_mean_{month}', None, f'Monthly mean {month}')
+    plot(data, output_dir, f'monthly_mean_{month}', None, f'Monthly mean {month}', vmin=0.1, vmax=0.3)
 
 
 def plot_sm_coverage(version_dir, spatial_res):
@@ -179,11 +181,11 @@ def plot_downscaling_comparison(version_dir, rescaled=False, plot_shape=False):
     cci_sm = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_v9-1_gapfilled_combined.nc')
 
     bbox = {
-        'region': 'Spain_south_irr',
-        'min_lon': -7,
-        'max_lon': -2,
-        'min_lat': 36,
-        'max_lat': 40
+        'region': 'Ebro',
+        'min_lon': -4,
+        'max_lon': 2,
+        'min_lat': 40,
+        'max_lat': 43,
     }
 
     cci_sm = preprocess.spatial_masking_to_bbox(cci_sm, bbox)
@@ -204,10 +206,10 @@ def plot_downscaling_comparison(version_dir, rescaled=False, plot_shape=False):
     cci_sm_high = cci_sm_high['sm_high_res'].groupby('time.month').mean(dim='time')
 
     # plot irrigated area
-    shp_path = '../../validation/irrigation_ebro/shapefiles/ir_area_EBRO_small.shp'
+    shp_path = '../../validation/irrigation_ebro/shapefiles/ir_area_EBRO.shp'
     gdf = gpd.read_file(shp_path)
 
-    sns.set_theme(font_scale=1.3)
+    sns.set_theme(font_scale=1.1)
     for month in range(1, 13):  # Months 1 (Jan) to 12 (Dec)
         month_cci_sm = cci_sm.sel(month=month)
         month_cci_sm_medium = cci_sm_medium.sel(month=month)
@@ -217,7 +219,7 @@ def plot_downscaling_comparison(version_dir, rescaled=False, plot_shape=False):
                                  constrained_layout=True)
 
         # Define colormap limits
-        #vmin, vmax = 0.15, 0.40
+        vmin, vmax = 0.1, 0.3
         cmap = "smecv_sm"
 
         # Function to plot each DataArray
@@ -244,20 +246,20 @@ def plot_downscaling_comparison(version_dir, rescaled=False, plot_shape=False):
         fig.tight_layout()
 
         # Add colorbar
-        cbar = fig.colorbar(im2, ax=axes, orientation="vertical", fraction=0.02, pad=0.02, shrink=0.8,
+        cbar = fig.colorbar(im2, ax=axes, orientation="vertical", fraction=0.02, pad=0.02, shrink=0.5,
                             label="Soil Moisture [m³/m³]")
         cbar.locator = ticker.MaxNLocator(nbins=4)
 
-        output_dir = Path(f"{version_dir}/plots/CMH/monthly_{bbox['region']}")
+        output_dir = Path(f"{version_dir}/plots/CMH/monthly_{bbox['region']}+shape-large")
         output_dir.mkdir(parents=True, exist_ok=True)
         fig.savefig(output_dir / f"CMH_average_{bbox['region']}_{month}.png", bbox_inches='tight', dpi=750)
 
 
 def plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name):
     bbox = {
-        'region': 'Spain',
-        'min_lon': -6,
-        'max_lon': 2,
+        'region': 'Iberia',
+        'min_lon': -10,
+        'max_lon': 4,
         'min_lat': 36,
         'max_lat': 44
     }
@@ -287,11 +289,11 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name):
     cci_sm_high_mean = cci_sm_high[var_name].mean(dim='time').compute()
 
     sns.set_theme(font_scale=1.1)
-    fig, axes = plt.subplots(nrows=1, ncols=3, figsize=(9.8, 4), subplot_kw={"projection": ccrs.PlateCarree()},
+    fig, axes = plt.subplots(nrows=1, ncols=3, figsize=(14, 4), subplot_kw={"projection": ccrs.PlateCarree()},
                              constrained_layout=True)
 
     # Function to plot each DataArray
-    def plot_data(ax, data, title, annotation_str, left_labels=False, cmap="smecv_sm"):
+    def plot_data(ax, data, title, annotation_str, left_labels=False, cmap="GnBu"):
         im = ax.pcolormesh(data.lon, data.lat, data, cmap=cmap, vmin=vmin, vmax=vmax)
         ax.coastlines()
         ax.set_title(title)
@@ -322,7 +324,7 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name):
         return im
 
     # Define colormap limits
-    vmin, vmax = 0.1, 0.4
+    vmin, vmax = 0.05, 0.3
     ticks = [0.1, 0.2, 0.3, 0.4]
 
     # Plot each resolution
@@ -343,7 +345,7 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name):
                          label="SM [% saturation]", ticks=ticks)
 
     # plot irrigated area
-    shp_path = '../../validation/irrigation_ebro/shapefiles/ir_area_EBRO_small.shp'
+    shp_path = '../../validation/irrigation_ebro/shapefiles/ir_area_EBRO.shp'
     gdf = gpd.read_file(shp_path)
     gdf.boundary.plot(ax=axes[0], edgecolor='red', linewidth=0.8, alpha=0.8, transform=ccrs.PlateCarree())
     gdf.boundary.plot(ax=axes[1], edgecolor='red', linewidth=0.8, alpha=0.8, transform=ccrs.PlateCarree())
@@ -353,7 +355,9 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name):
 
     output_dir = Path(f"{version_dir}/plots/HR_comparison")
     output_dir.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_dir / f"mean_sm_{bbox['region']}_vminmax_{file_pattern.replace('*', '')}+shapes_small.png", bbox_inches='tight', dpi=750)
+
+    fig.suptitle(f"Mean SM for epoch {file_pattern}")
+    fig.savefig(output_dir / f"mean_sm_{bbox['region']}_vminmax_{file_pattern.replace('*', '')}+shape.png", bbox_inches='tight', dpi=750)
 
     plt.show()
 
@@ -361,28 +365,33 @@ def plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name):
 
 def plot_esa_cci_sm_mean():
     output_dir = Path(f'{datapath}/ESA_CCI_SM_GAPFILLED/plots')
-    data = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_gapfilled.nc')
+    data = xr.open_dataset(f'{datapath}/ESA_CCI_SM_GAPFILLED/esa_cci_sm_v9-2_MR_combined.nc')
     sup_title = f'ESA CCI SM (0.25°)'
 
     bbox = {
-        'region': 'Mediterranean',
+        'region': 'Iberia',
         'min_lon': -10,
-        'max_lon': 20,
+        'max_lon': 4,
         'min_lat': 36,
-        'max_lat': 46
+        'max_lat': 44
     }
     data = preprocess.spatial_masking_to_bbox(data, bbox)
 
     min_year, max_year = 2014, 2020
     data = data.sel(time=data.time.dt.year.isin(range(min_year, max_year + 1)))
 
-    data = data.sortby('time').resample(time='Y').mean('time').mean(dim='time')
+    # filter months
+    data = data.sel(time=data.time.dt.month.isin([8]))
+
+    data = data.sortby('time').mean(dim='time')
 
     data_xr = data[f'sm']
-    title = f'Mean {min_year} - {max_year}'
-    filename = f'{title} {bbox["region"]}'
+    title = f'Mean SM in August ({min_year} - {max_year})'
+    filename = f'{title} {bbox["region"]} v9-2_MR vminmax Spectral'
 
-    plot(data_xr, output_dir, filename, None, title)
+    vmin, vmax = 0.05, 0.3
+
+    plot(data_xr, output_dir, filename, None, "", vmin=vmin, vmax=vmax, cmap="Spectral")
 
 
 def plot_esa_cci_sm_mean_timeseries():
@@ -544,14 +553,27 @@ def plot_bbox_subsets(outpath, bbox_area, subsets, info):
     fig.savefig(outpath / "bbox_subsets.png", bbox_inches='tight', dpi=750)
 
 
+def plot_rescaling_comparison(version_dir):
+    filename = "2015-08-15"
+    outpath = Path(version_dir + f"/plots/rescaling_comparison/{filename}")
+    outpath.mkdir(parents=True, exist_ok=True)
+    data_dir = version_dir + "/datasets"
+    for version in os.listdir(data_dir):
+        data = xr.open_dataset(data_dir + f"/{version}/{filename}.nc")
+        data = data["sm_high_res"]
+
+        plot(data, outpath, f"{version}.png", filename, version, vmin=0.1, vmax=0.3)
+
+
 def main():
-    version_dir = '../../results/Spain_south_irr_v1'
+    version_dir = '../../results/Iberia_v9-2_MR_1km'
     spatial_res = 'high_res_no_rescaling'
     var_name = 'sm_high_res'
 
-    plot_monthly_mean(version_dir, spatial_res, month='08')
+    plot_esa_cci_sm_mean()
+    #plot_monthly_mean(version_dir, spatial_res, month='08')
     #plot_HR_comparison_CCI_CGLS_SMAP(version_dir, spatial_res, var_name)
-    plot_downscaling_comparison(version_dir)
+    #plot_downscaling_comparison(version_dir, rescaled=True, plot_shape=True)
     #plot_sm_results(version_dir, spatial_res)
     #plot_sm_coverage(version_dir, spatial_res)
     #plot_sm_timeseries(version_dir, spatial_res)
