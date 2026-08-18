@@ -624,6 +624,35 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
             print(f"Pixels with |signed bias| > uncertainty: {n_outside}")
             print(f"Percentage within uncertainty: {percentage_within_uncertainty:.2f}%")
 
+            uncertainty_valid = uncertainty.where(valid)
+            abs_bias_valid = abs(signed_bias.where(valid))
+
+            # ------------------------------------------------------------
+            # 95th percentile of uncertainty
+            # ------------------------------------------------------------
+            uncertainty_p95 = uncertainty_valid.quantile(0.95).item()
+
+            # Number and percentage of bias values below this threshold
+            n_valid = valid.sum().item()
+
+            n_bias_below_p95_unc = (
+                (abs_bias_valid <= uncertainty_p95)
+                .where(valid)
+                .sum()
+                .item()
+            )
+
+            percentage_bias_below_p95_unc = (
+                    n_bias_below_p95_unc / n_valid * 100
+            )
+
+            print(f"95th percentile of uncertainty: {uncertainty_p95:.4f} m³ m⁻³")
+            print(
+                f"|Bias| ≤ uncertainty P95: "
+                f"{n_bias_below_p95_unc} / {n_valid} pixels "
+                f"({percentage_bias_below_p95_unc:.2f}%)"
+            )
+
         import cartopy.crs as ccrs
         from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
@@ -715,7 +744,7 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
 
         cbar1.set_label(
             r"Bias [m$^3$ m$^{-3}$]",
-            fontsize=9
+            fontsize=10
         )
 
         cbar1.ax.tick_params(labelsize=8)
@@ -783,7 +812,7 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
 
         cbar2.set_label(
             r"Mean uncertainty [m$^3$ m$^{-3}$]",
-            fontsize=9
+            fontsize=10
         )
 
         cbar2.ax.tick_params(labelsize=8)
@@ -798,33 +827,28 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
         absolute_bias = absolute_bias[np.isfinite(absolute_bias)]
         uncertainty = uncertainty[np.isfinite(uncertainty)]
 
-        sns.histplot(
+        sns.kdeplot(
             absolute_bias,
-            bins=np.linspace(0, 0.04, 50),
-            stat="count",
-            element="step",
-            fill=True,
-            alpha=0.35,
+            clip=(0, None),
+            cut=0,
+            linewidth=2,
             color="#5A5A5A",
-            edgecolor="#5A5A5A",
+            fill=True,
             label="Absolute bias",
             ax=ax3
         )
 
-        sns.histplot(
+        sns.kdeplot(
             uncertainty,
-            bins=np.linspace(0, 0.04, 80),
-            stat="count",
-            element="step",
+            clip=(0, None),
+            linewidth=2,
+            color="#7B6FD0",
             fill=True,
-            alpha=0.30,
-            color="teal",
-            edgecolor="teal",
             label="Mean uncertainty",
             ax=ax3
         )
 
-        ax3.set_xlim(0, 0.04)
+        ax3.set_xlim(0, 0.035)
 
         ax3.set_title(
             "c) Distribution of bias and mean uncertainty at 0.1°",
@@ -833,10 +857,10 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
 
         ax3.set_xlabel(
             r"Soil moisture [m$^3$ m$^{-3}$]",
-            fontsize=9
+            fontsize=10
         )
 
-        ax3.set_ylabel("Count", fontsize=9)
+        ax3.set_ylabel("Density", fontsize=9)
 
         ax3.yaxis.tick_right()
         ax3.yaxis.set_label_position("right")
@@ -847,12 +871,12 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
             labelleft=False,
             right=True,
             labelright=True,
-            labelsize=8
+            labelsize=9
         )
 
         ax3.tick_params(
             axis="x",
-            labelsize=8
+            labelsize=9
         )
 
         ax3.grid(
@@ -864,7 +888,7 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
         )
 
         ax3.legend(
-            fontsize=8,
+            fontsize=10,
             frameon=True
         )
 
@@ -889,7 +913,7 @@ def plot_ts_mean_uncertainty_bias_and_histogram_composite(
         output_dir.mkdir(parents=True, exist_ok=True)
 
         plt.savefig(
-            output_dir / "iberia_bias_uncertainty_histogram_inset.png",
+            output_dir / "iberia_bias_uncertainty_kde3_inset_.png",
             dpi=600,
             bbox_inches="tight"
         )
