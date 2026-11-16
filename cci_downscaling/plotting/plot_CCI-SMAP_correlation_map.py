@@ -12,10 +12,6 @@ import cartopy.feature as cfeature
 from cartopy.mpl.gridliner import LongitudeFormatter, LatitudeFormatter
 
 
-# ============================================================
-# Settings
-# ============================================================
-
 input_file = Path(
     "../../../validation/ISMN/qa4sm_results/0-CCI_MR_1km.sm_with_1-SMAP_1km_ssm_d.sm.nc"
 )
@@ -27,10 +23,7 @@ output_file = Path(
 var_name = "R_between_0-CCI_MR_1km_and_1-SMAP_1km_ssm_d"
 
 
-# ============================================================
 # Read dataset and convert 1D point data to DataFrame
-# ============================================================
-
 with xr.open_dataset(input_file) as ds:
     df = pd.DataFrame({
         "lat": np.asarray(ds["lat"]).ravel(),
@@ -55,16 +48,15 @@ r_grid = (
 )
 
 
-# ============================================================
-# Plot style
-# ============================================================
+# print median values:
+df_west = df[df["lon"] < -4]
+df_east = df[df["lon"] > -4]
+print(f"Overall Median R:{df['r'].median():.2f}")
+print(f"Median R in western (lon < -4) part:{df_west['r'].median():.2f}")
+print(f"Median R in eastern (lon > -4) part:{df_east['r'].median():.2f}")
+
 
 sns.set_theme()
-
-
-# ============================================================
-# Create figure
-# ============================================================
 
 fig = plt.figure(figsize=(8.2, 5.2))
 ax = fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
@@ -77,7 +69,7 @@ mesh = ax.pcolormesh(
     r_grid["lat"],
     r_grid,
     transform=ccrs.PlateCarree(),
-    cmap="RdYlBu",          # red = negative, blue = positive
+    cmap="Spectral",
     vmin=-1, vmax=1,
     shading="auto",
     zorder=1,
@@ -102,14 +94,10 @@ gl1.bottom_labels = True
 gl1.xlabel_style = {"size": 9}
 gl1.ylabel_style = {"size": 9}
 
-# Title
-ax.set_title("Pearson R between CCI SM 1km and SMAP 1km", pad=12)
-
 cbar1 = plt.colorbar(
             mesh,
             ax=ax,
             orientation="horizontal",
-            extend="both",
             fraction=0.1,
             pad=0.1,
             shrink=0.8,
